@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oly Companion for Hevy: find the lift holding your total back</title>
+<meta name="description" content="Which lift is holding your total back, from your own Hevy log.">
+<meta property="og:title" content="Oly Companion for Hevy: find the lift holding your total back">
+<meta property="og:description" content="Which lift is holding your total back, from your own Hevy log.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://oly-companion.aadarsh-labs.workers.dev/img/weak-link-sample.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+<link rel="preload" href="/fonts/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+<a class="skip body-5" href="#main">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a href="/" class="title-4" style="text-decoration:none">Oly Companion</a>
+  <a href="/app/?demo=1" class="caption-4">Sample lifter</a>
+</div></header>
+<main id="main">
+<div class="stack-48">
+<section class="hero stack-24">
+  <div class="stack-12">
+    <h1 class="heading-4">Find the lift that is holding your total back</h1>
+    <p class="body-3 lede">Oly Companion reads your Hevy log and compares your snatch, clean &amp; jerk and squats with published coaching ratios. Plain maths. Every number links to the set it came from.</p>
+  </div>
+  <p id="notice" class="notice body-6" role="status" hidden></p>
+  <div class="cta">
+    <a class="btn btn-primary button-sm" href="/auth/start">Connect Hevy</a>
+    <a class="btn button-sm" href="/app/?demo=1">Try the sample lifter</a>
+  </div>
+  <p class="caption-5">Oly Companion reads your workouts to find your bests. It only writes to Hevy when you press Save to Hevy. Nothing is stored on our server and no AI model sees your data.</p>
+</section>
+<figure class="shot">
+  <picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/img/weak-link-sample-phone-dark.png" width="390" height="600">
+  <source media="(max-width: 640px)" srcset="/img/weak-link-sample-phone.png" width="390" height="600">
+  <source media="(prefers-color-scheme: dark)" srcset="/img/weak-link-sample-dark.png" width="1056" height="544">
+  <img src="/img/weak-link-sample.png" width="1056" height="544" alt="The weak link screen for the sample lifter: snatch is 75.9% of clean and jerk, below the 78 to 83% range, so snatch technique is marked as the limiter; a note also points at the jerk."></picture>
+  <figcaption class="caption-5">The weak link screen with the built in sample lifter (synthetic data).</figcaption>
+</figure>
+<section class="stack-16" aria-labelledby="h-faq">
+  <h2 id="h-faq" class="heading-6">Questions</h2>
+  <div class="faq stack-8">
+    <details class="more qa"><summary class="body-5 sum">What does it need from my Hevy log?</summary><p class="body-6">Sets logged under Hevy's Olympic lift exercises (Snatch, Clean and Jerk, Clean, Power Snatch and the rest) and your squats. Warmup sets are ignored. A failure set of one rep, or a set logged with 0 reps, in a snatch or clean counts as a missed attempt.</p></details>
+    <details class="more qa"><summary class="body-5 sum">Which permissions does it ask for, and why?</summary><p class="body-6">Hevy grants an app's permissions all at once. Workouts and exercises: to find your bests. Profile: your username and kg or lb. Body measurements: only to fill in bodyweight for a Sinclair score, and only when you press "Read my Hevy bodyweights" on that screen. Routines: only to save a session you build, and only when you press save.</p></details>
+    <details class="more qa"><summary class="body-5 sum">Where do the coaching ranges come from?</summary><p class="body-6">From named coaches and published data, quoted on the <a href="/sources/">sources page</a>. They are loose guidelines, not rules, and the app says so.</p></details>
+    <details class="more qa"><summary class="body-5 sum">I have no Olympic lifts in Hevy yet.</summary><p class="body-6">Open the <a href="/app/?demo=1">sample lifter</a> to see every screen with sixteen weeks of synthetic training.</p></details>
+    <details class="more qa"><summary class="body-5 sum">How do I disconnect?</summary><p class="body-6">Press Disconnect in the app, which deletes the session cookie. You can also remove the app in Hevy: profile settings, "Apps and AI plugins".</p></details>
+  </div>
+</section>
+</div>
+</main>
+<footer><p class="caption-5 foot">
+  <a href="/">Home</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/sources/">Sources</a><span>A companion for Hevy. Not made or endorsed by Hevy.</span></p>
+</footer>
+<script src="/landing.js"></script>
+</body>
+</html>

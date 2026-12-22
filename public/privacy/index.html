@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Oly Companion</title>
+<meta name="description" content="Oly Companion stores nothing on a server and sends no data to any AI model.">
+<meta property="og:title" content="Privacy · Oly Companion">
+<meta property="og:description" content="Oly Companion stores nothing on a server and sends no data to any AI model.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://oly-companion.aadarsh-labs.workers.dev/img/weak-link-sample.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+<link rel="preload" href="/fonts/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+<a class="skip body-5" href="#main">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a href="/" class="title-4" style="text-decoration:none">Oly Companion</a>
+  <a href="/app/?demo=1" class="caption-4">Sample lifter</a>
+</div></header>
+<main id="main">
+<article class="prose stack-16">
+<h1 class="heading-5">Privacy</h1>
+<p class="caption-5">Last updated 22 December 2026.</p>
+<h2 class="heading-6">What we store</h2>
+<p class="body-6">Nothing on a server. There is no database. When you connect Hevy, the access token Hevy issues is encrypted (AES-GCM) and kept in a cookie in your browser that scripts cannot read. Disconnect deletes it.</p>
+<h2 class="heading-6">What happens to your workouts</h2>
+<p class="body-6">Your browser asks our server for your workouts; the server forwards that request to Hevy with your token and passes the answer straight back. Workouts are not logged or saved on the way. All maths runs in your browser. So that switching screens does not read your whole log again, a copy of your workouts (exercises and sets only) stays in this browser tab&rsquo;s session storage; it is deleted when you close the tab or press Disconnect, and only changes since the last read are asked from Hevy. Settings you choose (a Sinclair table, a typed bodyweight, which lift your own exercise names count as) stay in cookies in your browser. Screen choices (last tab, period, bar, session) and a short summary of your last visit (best weights, the verdict, the number of workouts, so the page can say what changed) stay in this browser&rsquo;s local storage; Disconnect deletes the summary. &ldquo;Save as image&rdquo; draws the picture in your browser; it is not uploaded anywhere.</p>
+<h2 class="heading-6">Who else sees it</h2>
+<p class="body-6">Hevy, which holds your data in the first place. Cloudflare, which runs the server and handles requests like any web host. No analytics, no advertising, no tracking scripts. No AI model or AI provider receives any of your data.</p>
+<h2 class="heading-6">Permissions</h2>
+<p class="body-6">Workouts, exercises and profile are read to compute your numbers. Body measurements are read only for bodyweight on the Sinclair screen. Routines are written only when you press save on a session you built. You can remove the app at any time in Hevy under Profile, Apps.</p>
+<p class="body-6"><a href="/">Back to the start page</a></p>
+</article>
+</main>
+<footer><p class="caption-5 foot">
+  <a href="/">Home</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/sources/">Sources</a><span>A companion for Hevy. Not made or endorsed by Hevy.</span></p>
+</footer>
+</body>
+</html>
