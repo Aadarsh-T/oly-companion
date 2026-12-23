@@ -113,7 +113,10 @@ export function zonesLiftLine(l: ZoneLift): { text: string; heavyOver: boolean }
   const top = underCells.length > 1 && underCells.every((c, i) => c.zone === cells[i].zone);
   const FROM: Record<string, string> = { "<70": "50%", "70-80": "70%", "80-90": "80%", "90+": "90%" };
   const under = top ? `${FROM[underCells[underCells.length - 1].zone]} and up` : list(underCells.map((c) => zoneLabel(c.zone)));
-  const off = [over.length ? `more reps than Prilepin at ${list(over)}` : "", underCells.length ? `fewer reps than Prilepin at ${under}` : ""].filter(Boolean);
+  // QA 22: name the zone that is furthest short (relative to Prilepin's floor) so each lift's line carries its own numbers.
+  const worst = underCells.reduce<ZoneCell | null>((w, c) => (c.medianReps === null ? w : !w || (c.range[0] - c.medianReps) / c.range[0] > (w.range[0] - (w.medianReps as number)) / w.range[0] ? c : w), null);
+  const most = worst && underCells.length > 1 ? `, most at ${zoneLabel(worst.zone)} (${reps(worst.medianReps as number)} vs ${worst.range[0]} to ${worst.range[1]})` : "";
+  const off = [over.length ? `more reps than Prilepin at ${list(over)}` : "", underCells.length ? `fewer reps than Prilepin at ${under}${most}` : ""].filter(Boolean);
   const heavyNone = l.cells.filter((c) => (c.zone === "90+" || c.zone === "80-90") && c.status === "none").length === 2;
   if (!off.length) return { text: heavyNone ? "Within Prilepin where you trained; nothing at 80% and up." : "Within Prilepin in every zone you reached.", heavyOver };
   const s = off.join("; ");

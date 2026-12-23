@@ -1,28 +1,24 @@
-// Regenerates public/img/weak-link-sample*.png from the demo: node test/e2e/landing-preview.mjs public/img  (BASE=http://localhost:8787 for a local build)
-import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright');
-const out = process.argv[2];
+// Regenerates the landing screenshot band (public/img/weak-link-sample*.png) from the demo board. Usage: npm run build && node test/e2e/landing-preview.mjs
+import { createRequire } from "node:module"; import { readFileSync } from "node:fs";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const root = new URL("../../public/", import.meta.url);
+const types = { html: "text/html", css: "text/css", js: "text/javascript", svg: "image/svg+xml", png: "image/png", woff2: "font/woff2" };
+const img = new URL("../../public/img/", import.meta.url).pathname;
 const b = await chromium.launch();
-const cfgs = [
- {name:'weak-link-sample', w:1280, dpr:1, scheme:'light'},
- {name:'weak-link-sample-dark', w:1280, dpr:1, scheme:'dark'},
- {name:'weak-link-sample-phone', w:390, dpr:2, scheme:'light'},
- {name:'weak-link-sample-phone-dark', w:390, dpr:2, scheme:'dark'},
-];
-for (const c of cfgs) {
-  const ctx = await b.newContext({viewport:{width:c.w,height:900}, deviceScaleFactor:c.dpr, colorScheme:c.scheme});
-  const p = await ctx.newPage(); await p.addInitScript(() => { try { localStorage.setItem('oc_seen_welcome', '1'); } catch {} }); const errs=[]; p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
-  await p.goto((process.env.BASE||'https://oly-companion.aadarsh-labs.workers.dev')+'/app/?demo=1',{waitUntil:'networkidle'});
-  await p.evaluate(()=>document.fonts.ready);
-  const r = await p.evaluate(()=>{
-    const badge=(document.getElementById('demobar') || document.querySelector('main h1')).getBoundingClientRect();
-    const cap=document.querySelector('main section details.more').getBoundingClientRect();
-    const main=document.querySelector('main .stack-32').getBoundingClientRect();
-    return {top:badge.top+scrollY, bottom:cap.bottom+scrollY, left:main.left, right:main.right};
+for (const [w, h, file, scale] of [[1088, 600, "weak-link-sample.png", 1], [390, 640, "weak-link-sample-phone.png", 2]]) {
+  const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: scale, reducedMotion: "reduce" });
+  await p.addInitScript(() => { try { localStorage.setItem("oc_seen_welcome", "1"); } catch {} });
+  await p.route("http://oc.test/**", async (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname.startsWith("/auth/")) return route.fulfill({ status: 200, contentType: "application/json", body: '{"connected":false}' });
+    let path = u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname;
+    try { return route.fulfill({ status: 200, body: readFileSync(new URL("." + path, root)), contentType: types[path.split(".").pop()] }); } catch { return route.fulfill({ status: 404, body: "" }); }
   });
-  const pad=16, top=r.top;
-  const clip={x:r.left-pad, y:top, width:(r.right-r.left)+2*pad, height:r.bottom+pad+8-top};
-  await p.screenshot({path:`${out}/${c.name}.png`, clip, fullPage:true});
-  console.log(c.name, JSON.stringify(clip), 'errs', errs.length);
-  await ctx.close();
+  await p.goto("http://oc.test/app/?demo=1"); await p.waitForTimeout(1200);
+  if (await p.$("dialog[open]")) { await p.keyboard.press("Escape"); await p.waitForTimeout(300); }
+  await p.addStyleTag({ content: ".board .segs, .board a, .board button { display: none !important; }" }); // a picture must not look clickable
+  const el = await p.$(".board"); await el.screenshot({ path: img + file });
+  const bb = await el.boundingBox(); console.log(file, Math.round(bb.width), Math.round(bb.height));
 }
 await b.close();

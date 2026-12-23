@@ -1,5 +1,5 @@
 // Map Hevy exercise titles to the lifts this app reasons about.
-// Until exercise_templates.json is fetched (setup session), match by normalised title.
+// Until exercise_templates.json is fetched, match by normalised title.
 // Users can map custom exercises once; that map lives in their cookie and is passed in as `custom`.
 
 export type LiftKey =

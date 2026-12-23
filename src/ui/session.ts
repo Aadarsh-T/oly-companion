@@ -1,6 +1,7 @@
 // Screen 4 (next session builder). Preview first; Hevy is written to only when the user presses "Save to Hevy".
 import { TEMPLATES, buildSession, groupSets, templateIdsFromHistory, routinePayload, saveErrorMessage, type Plan } from "../core/session.ts";
 import { collectSets, maxBests } from "../core/bests.ts";
+import { barbell, barLoad } from "./barbell.ts";
 import { KG_PLATES, KG_PLATES_15, LB_PLATES, fromKg, type PlateSet } from "../core/plates.ts";
 import { LIFT_LABEL, type LiftKey } from "../core/lifts.ts";
 import type { HevyWorkout } from "../core/types.ts";
@@ -25,20 +26,26 @@ export function mountSession(main: HTMLElement, banner: string, ws: HevyWorkout[
   let tid = TEMPLATES.some((x) => x.id === t0) ? t0! : TEMPLATES[0].id, bar: "20" | "15" = ls.get("oc_bar") === "15" ? "15" : "20", msg = "", msgKind: "ok" | "err" | "" = "", saving = false;
   const plates = (): PlateSet => (ctx.unit === "lb" ? LB_PLATES : bar === "15" ? KG_PLATES_15 : KG_PLATES);
 
+  // REDESIGN s4.4: a small loaded bar per set (collars counted in kg), its plates as a caption and as the screen reader label.
+  const onBar = (load: number) => {
+    const o = { unit: ctx.unit as "kg" | "lb", bar: (bar === "15" ? 15 : 20) as 20 | 15 };
+    return `${barbell(load, o)}<span class="caption-5 num">${barLoad(load, o).caption}</span>`;
+  };
   const table = (plan: Plan) => plan.items.map((it) => {
     const rows = groupSets(it.sets).map(({ first, count, set: s }) => `<tr><td class="caption-5 num">${count > 1 ? `${first}-${first + count - 1}` : first}</td><td class="r body-6 num">${Math.round(s.pct * 100)}%</td>
       <td class="r body-6 num"><strong class="load">${fmt(s.load)}</strong></td><td class="r body-6 num">${s.reps}</td>
-      <td class="caption-5 num">${s.perSide.length ? s.perSide.map(fmt).join(" + ") : "bar only"}</td></tr>`).join("");
+      <td><div class="onbar">${onBar(s.load)}</div></td></tr>`).join("");
     const saved = ids[it.lift] ? "" : `<p class="caption-5">Not in your Hevy log yet, so it will not be saved to the routine. Add it in Hevy by hand.</p>`;
     return `<section class="stack-8"><div class="lift-h"><h2 class="title-3">${ctx.esc(it.label)}</h2>
       <p class="caption-5">% of ${ctx.esc(LIFT_LABEL[it.baseLift].toLowerCase())} best ${fmt(Math.round(fromKg(it.baseKg!, ctx.unit) * 10) / 10)} ${ctx.unit}${fromAllTime.has(it.baseLift) ? " (all time; none in 12 weeks)" : ""}${estimated.has(it.baseLift) ? " (estimated 1 rep max, Epley)" : ""}. Rest ${Math.round(it.rest / 60 * 10) / 10} min.</p></div>
-      <table class="plan"><thead><tr class="caption-3"><th>Sets</th><th class="r">%</th><th class="r">Load (${ctx.unit})</th><th class="r">Reps</th><th>Plates per side</th></tr></thead><tbody>${rows}</tbody></table>${ctx.demo ? "" : saved}</section>`;
+      <table class="plan"><thead><tr class="caption-3"><th>Sets</th><th class="r">%</th><th class="r">Load (${ctx.unit})</th><th class="r">Reps</th><th>On the bar${ctx.unit === "kg" ? ", 2.5 kg collars" : ""}</th></tr></thead><tbody>${rows}</tbody></table>${ctx.demo ? "" : saved}</section>`;
   }).join("");
 
   const draw = () => {
     const t = TEMPLATES.find((x) => x.id === tid)!;
     const plan = buildSession(t, bestsKg, ctx.unit, plates());
     const canSave = !ctx.demo && plan.items.some((i) => ids[i.lift]);
+    const saved = !!msg && msgKind === "ok"; // one save per session shown: no accidental duplicate routines (free cap is 4)
     main.innerHTML = banner + `<div class="stack-32">
       <div class="stack-8"><h1 class="heading-5">Next session</h1>
         <p class="caption-5">Pick a session. Loads come from your current bests and are rounded to plates you can put on the bar. Nothing is sent to Hevy until you press save.</p></div>
@@ -51,15 +58,20 @@ export function mountSession(main: HTMLElement, banner: string, ws: HevyWorkout[
         ${plan.missing.length ? `<p class="caption-5">Left out, no best logged: ${plan.missing.map((l) => LIFT_LABEL[l].toLowerCase()).join(", ")}.</p>` : ""}</div>
       ${plan.items.length ? table(plan) : `<p class="body-3">This session needs bests you have not logged yet. Try another session.</p>`}
       <div class="stack-8">
-        <button id="save" class="btn btn-primary button-sm" type="button"${canSave && !saving ? "" : " disabled"}>${saving ? "Saving…" : "Save to Hevy as a routine"}</button>
-        <p class="caption-5">${ctx.demo ? "Sample lifter: connect Hevy to save a session as a routine." : "Creates one new routine in Hevy. Free Hevy accounts hold up to 4 routines."}</p>
-        ${msg ? `<p class="body-6 ${msgKind === "err" ? "err" : ""}" role="${msgKind === "err" ? "alert" : "status"}">${ctx.esc(msg)}${msgKind === "ok" ? ` <a class="caption-4" href="https://hevy.com/routines" target="_blank" rel="noopener">Open my routines in Hevy</a>` : ""}</p>` : ""}
+        ${ctx.demo ? `<a class="btn btn-hevy button-sm" href="/auth/start">Connect Hevy to save</a>`
+          : `<button id="save" class="btn btn-hevy button-sm" type="button"${canSave && !saving && !saved ? "" : " disabled"}>${saving ? "Saving…" : saved ? "Saved to Hevy" : "Save to Hevy as a routine"}</button>`}
+        <p class="caption-5">${ctx.demo ? "Sample lifter: connect your Hevy account to save a session as a routine." : "Creates one new routine in Hevy. Free Hevy accounts hold up to 4 routines."}</p>
+        ${ctx.demo ? `<div class="goodlift gl-preview"><div class="gl-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div class="stack-8"><p class="gl-t">Good lift</p><p class="caption-5">After a save you get this: three white lights and the routine waiting in Hevy.</p></div></div>` : ""}
+        ${msg && msgKind === "ok" ? `<div class="goodlift" role="status"><div class="gl-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div class="stack-8"><p class="gl-t">Good lift</p><p class="body-6">Three white lights. ${ctx.esc(msg)} <a class="caption-4" href="https://hevy.com/routines" target="_blank" rel="noopener">Open my routines in Hevy</a></p></div></div>`
+          : msg ? `<p class="body-6 ${msgKind === "err" ? "err" : ""}" role="${msgKind === "err" ? "alert" : "status"}">${ctx.esc(msg)}</p>` : ""}
       </div>
     </div>`;
     main.querySelectorAll<HTMLButtonElement>("[data-t]").forEach((b) => (b.onclick = () => { tid = b.dataset.t!; ls.set("oc_template", tid); msg = ""; draw(); }));
-    main.querySelectorAll<HTMLButtonElement>("[data-bar]").forEach((b) => (b.onclick = () => { bar = b.dataset.bar as "20" | "15"; ls.set("oc_bar", bar); draw(); }));
+    main.querySelectorAll<HTMLButtonElement>("[data-bar]").forEach((b) => (b.onclick = () => { bar = b.dataset.bar as "20" | "15"; ls.set("oc_bar", bar); msg = ""; draw(); }));
     const save = main.querySelector<HTMLButtonElement>("#save");
-    if (save && canSave) save.onclick = async () => {
+    if (save && canSave && !saved) save.onclick = async () => {
       saving = true; msg = ""; draw();
       const { body, skipped } = routinePayload(plan, ids);
       try {

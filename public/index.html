@@ -12,34 +12,39 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
-<link rel="preload" href="/fonts/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/BricolageGrotesque-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/BigShouldersDisplay-800.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
 <a class="skip body-5" href="#main">Skip to content</a>
 <header class="bar"><div class="bar-in">
-  <a href="/" class="title-4" style="text-decoration:none">Oly Companion</a>
+  <a href="/" class="logo" aria-label="Oly Companion home">OLY<b aria-hidden="true">·</b>COMPANION</a>
   <a href="/app/?demo=1" class="caption-4">Sample lifter</a>
 </div></header>
 <main id="main">
 <div class="stack-48">
-<section class="hero stack-24">
-  <div class="stack-12">
-    <h1 class="heading-4">Find the lift that is holding your total back</h1>
-    <p class="body-3 lede">Oly Companion reads your Hevy log and compares your snatch, clean &amp; jerk and squats with published coaching ratios. Plain maths. Every number links to the set it came from.</p>
+<section class="land-hero">
+  <div class="stack-24">
+    <div class="stack-12">
+      <h1 class="display-l">Find the lift holding your total back</h1>
+      <p class="body-3 lede">Oly Companion reads your Hevy log and lines up your snatch, clean &amp; jerk and squats against published coaching ratios. Plain maths, and every number links to the set it came from.</p>
+    </div>
+    <p id="notice" class="notice body-6" role="status" hidden></p>
+    <div class="cta">
+      <a class="btn btn-hevy button-sm" href="/auth/start">Connect Hevy</a>
+      <a class="btn button-sm" href="/app/?demo=1">Try the sample lifter</a>
+    </div>
+    <p class="caption-5">Reads your workouts to find your bests. Writes to Hevy only when you press Save to Hevy. Nothing is stored on our server and no AI model sees your data.</p>
   </div>
-  <p id="notice" class="notice body-6" role="status" hidden></p>
-  <div class="cta">
-    <a class="btn btn-primary button-sm" href="/auth/start">Connect Hevy</a>
-    <a class="btn button-sm" href="/app/?demo=1">Try the sample lifter</a>
-  </div>
-  <p class="caption-5">Oly Companion reads your workouts to find your bests. It only writes to Hevy when you press Save to Hevy. Nothing is stored on our server and no AI model sees your data.</p>
+  <figure class="land-bar">
+    <p class="lift-n"><span class="score">82</span><small>kg</small><span class="lift-t">Sample lifter's snatch</span></p>
+    <svg class="barbell bb-anim" viewBox="0 0 300 120" role="img" aria-label="Bar loaded to 82 kg: 25 + 2.5 + 1 per side, collars on" data-total="82"><rect class="bb-steel" x="0" y="57" width="300" height="6" rx="3" fill="#A9AEB6"/><rect class="bb-steel" x="200" y="48" width="4" height="24" rx="1" fill="#A9AEB6"/><rect class="bb-steel" x="96" y="48" width="4" height="24" rx="1" fill="#A9AEB6"/><g class="bb-side bb-r"><rect class="bb-plate bb-red" style="--i:0" x="204.00" y="4" width="15" height="112" rx="2" fill="#E0312B" stroke="#0D0E10" stroke-width="1.2"/><rect class="bb-plate bb-red" style="--i:1" x="220.00" y="28" width="6" height="64" rx="2" fill="#E0312B" stroke="#0D0E10" stroke-width="1.2"/><rect class="bb-plate bb-green" style="--i:2" x="227.00" y="37" width="5" height="46" rx="2" fill="#2E9E5B" stroke="#0D0E10" stroke-width="1.2"/><rect class="bb-collar" style="--i:3" x="233.00" y="46" width="8" height="28" rx="2" fill="#A9AEB6" stroke="#0D0E10"/></g><g class="bb-side bb-l"><rect class="bb-plate bb-red" style="--i:0" x="81.00" y="4" width="15" height="112" rx="2" fill="#E0312B" stroke="#0D0E10" stroke-width="1.2"/><rect class="bb-plate bb-red" style="--i:1" x="74.00" y="28" width="6" height="64" rx="2" fill="#E0312B" stroke="#0D0E10" stroke-width="1.2"/><rect class="bb-plate bb-green" style="--i:2" x="68.00" y="37" width="5" height="46" rx="2" fill="#2E9E5B" stroke="#0D0E10" stroke-width="1.2"/><rect class="bb-collar" style="--i:3" x="59.00" y="46" width="8" height="28" rx="2" fill="#A9AEB6" stroke="#0D0E10"/></g></svg>
+  </figure>
 </section>
 <figure class="shot">
-  <picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/img/weak-link-sample-phone-dark.png" width="390" height="600">
-  <source media="(max-width: 640px)" srcset="/img/weak-link-sample-phone.png" width="390" height="600">
-  <source media="(prefers-color-scheme: dark)" srcset="/img/weak-link-sample-dark.png" width="1056" height="544">
-  <img src="/img/weak-link-sample.png" width="1056" height="544" alt="The weak link screen for the sample lifter: snatch is 75.9% of clean and jerk, below the 78 to 83% range, so snatch technique is marked as the limiter; a note also points at the jerk."></picture>
-  <figcaption class="caption-5">The weak link screen with the built in sample lifter (synthetic data).</figcaption>
+  <picture><source media="(max-width: 640px)" srcset="/img/weak-link-sample-phone.png" width="358" height="685">
+  <img src="/img/weak-link-sample.png" width="1024" height="464" alt="The weak link board for the sample lifter: the headline says Your snatch, the bars are loaded to the best snatch of 82 kg and best clean and jerk of 108 kg, and snatch is 75.9% of clean and jerk, below the 78 to 83% coaching range. A round sticker marks the new best snatch."></picture>
+  <figcaption class="caption-5">The weak link board with the built-in sample lifter (synthetic data).</figcaption>
 </figure>
 <section class="stack-16" aria-labelledby="h-faq">
   <h2 id="h-faq" class="heading-6">Questions</h2>

@@ -57,12 +57,12 @@ test("zones lift line: one sentence per judged lift, names only off-range zones"
 
 test("zones lift line: contiguous top zones read 'and up'; over zones carry their reps", () => {
   const cell = (zone: string, status: "none" | "under" | "in" | "over", med: number | null) =>
-    ({ zone, sessions: med ? 1 : 0, totalReps: med ?? 0, medianReps: med, range: [1, 2] as [number, number], optimal: 1, status, sets: [] });
+    ({ zone, sessions: med ? 1 : 0, totalReps: med ?? 0, medianReps: med, range: ({ "<70": [18, 30], "70-80": [12, 24], "80-90": [10, 20], "90+": [4, 10] } as Record<string, [number, number]>)[zone], optimal: 1, status, sets: [] });
   const lift = (cs: ReturnType<typeof cell>[]) => ({ lift: "snatch" as const, label: "Snatch", bestKg: 80, best: {} as never, cells: cs });
   assert.equal(zonesLiftLine(lift([cell("<70", "in", 5), cell("70-80", "under", 2), cell("80-90", "under", 1), cell("90+", "under", 1)])).text,
-    "Fewer reps than Prilepin at 70% and up.");
+    "Fewer reps than Prilepin at 70% and up, most at 80 to 89% (1 rep vs 10 to 20).");
   assert.equal(zonesLiftLine(lift([cell("<70", "under", 5), cell("70-80", "in", 9), cell("80-90", "under", 1), cell("90+", "in", 2)])).text,
-    "Fewer reps than Prilepin at 80 to 89% and below 70%.");
+    "Fewer reps than Prilepin at 80 to 89% and below 70%, most at 80 to 89% (1 rep vs 10 to 20).");
   const o = zonesLiftLine(lift([cell("<70", "in", 5), cell("70-80", "in", 9), cell("80-90", "in", 5), cell("90+", "over", 6)]));
   assert.equal(o.text, "More reps than Prilepin at 90% and up (6 reps a session).");
   assert.equal(o.heavyOver, true);

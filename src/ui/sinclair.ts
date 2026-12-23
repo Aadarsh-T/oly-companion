@@ -2,6 +2,7 @@
 // Hevy bodyweights are read only when the user presses the button, kept in memory, and dropped on reload.
 import { sinclairModel, type BodyWeight } from "../core/sinclairModel.ts";
 import { toKg } from "../core/plates.ts";
+import { rollNumbers } from "./flow.ts";
 import type { HevyWorkout } from "../core/types.ts";
 
 export interface Prefs { sex?: "men" | "women"; bw?: number } // bw in kg
@@ -16,11 +17,16 @@ export function writePrefs(p: Prefs) {
 }
 
 interface Ctx { demo: boolean; kg: (n: number) => string; unit: "kg" | "lb"; esc: (s: string) => string;
-  loadBodyweights: () => Promise<BodyWeight[]> }
+  loadBodyweights: () => Promise<BodyWeight[]>;
+  /** Signed-in only: returns a sticker for a new Sinclair high (and stores the high); "" otherwise. */
+  award?: (blocks: Array<{ sinclair: number | null; totalKg: number | null }>, sex: "men" | "women") => string }
 
 const day = (d: Date) => d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 function chart(points: Array<{ x: string; y: number | null }>, label: string, unitLabel: string, width: number, note = "") {
+  // Start the axis at the first block with a value (QA 9: a blank first block read as a missing month).
+  const first = points.findIndex((p) => p.y !== null);
+  if (first > 0) points = points.slice(first);
   const ys = points.map((p) => p.y).filter((y): y is number => y !== null);
   if (ys.length < 2) return "";
   // Plot about 3.2:1 (measured analytics references: Umami 2.9, Plausible 3.2), never under 152 px tall.
@@ -35,8 +41,23 @@ function chart(points: Array<{ x: string; y: number | null }>, label: string, un
     ${ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" class="grid"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end" class="ax">${t}</text>`).join("")}
     <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" class="plotarea" fill="none" stroke="none" data-plot/>
     <polyline points="${path}" class="line"/>
-    ${points.map((p, i) => (p.y === null ? "" : `<circle cx="${x(i)}" cy="${y(p.y)}" r="3" class="dot${i === points.length - 1 ? " last" : ""}"/>`)).join("")}
-    ${points.map((p, i) => (i % Math.ceil(points.length / (W < 480 ? 4 : 6)) === 0 || i === points.length - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === points.length - 1 ? "end" : i === 0 ? "start" : "middle"}" class="ax">${p.x}</text>` : "")).join("")}
+    ${(() => { // REDESIGN s4.3 / hallmark data viz: markers only on the latest point and the best point ("Best"; a tie goes to the newest block).
+      const last = points.map((p) => p.y).lastIndexOf(points.filter((p) => p.y !== null).slice(-1)[0]?.y ?? null);
+      const best = points.reduce((b, p, i) => (p.y !== null && (b < 0 || p.y >= (points[b].y as number)) ? i : b), -1);
+      const mk = (i: number, cls: string) => `<circle cx="${x(i)}" cy="${y(points[i].y as number)}" r="4.5" class="dot ${cls}"/>`;
+      const anchor = best === points.length - 1 ? "end" : best === 0 ? "start" : "middle";
+      return (best >= 0 ? mk(best, "best") + `<text x="${x(best)}" y="${y(points[best].y as number) - 10}" text-anchor="${anchor}" class="ax best-t">Best</text>` : "") + (last >= 0 && last !== best ? mk(last, "last") : "");
+    })()}
+    ${(() => { // QA 20: each date label centred under its own point; clamped only as far as needed to stay inside the svg.
+      const n = points.length, step = Math.ceil(n / (W < 480 ? 4 : 6)), half = (s: string) => s.length * 3.6 + 2;
+      const lastX = x(n - 1);
+      return points.map((p, i) => {
+        if (!(i % step === 0 || i === n - 1)) return "";
+        if (i !== n - 1 && lastX - x(i) < half(p.x) + half(points[n - 1].x) + 6) return ""; // would touch the last label
+        const cx = Math.min(W - half(p.x), Math.max(half(p.x), x(i)));
+        return `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" class="ax">${p.x}</text>`;
+      }).join("");
+    })()}
   </svg><figcaption class="caption-5">${note}${label} (${unitLabel}) per 4 week block, by block end date.</figcaption></figure>`;
 }
 
@@ -47,7 +68,8 @@ export function mountSinclair(main: HTMLElement, banner: string, ws: HevyWorkout
   const draw = () => {
     const sex = prefs.sex ?? (ctx.demo ? "men" : null); // the sample lifter is a man; real users choose
     const manualKg = ctx.demo ? demoBw : prefs.bw ?? null;
-    const m = sex ? sinclairModel(ws, new Date(), { sex, manualKg, measurements: measurements ?? undefined }) : null;
+    // No table chosen yet: still show the total board (the total needs no table; Sinclair stays empty until a table is picked).
+    const m = sinclairModel(ws, new Date(), sex ? { sex, manualKg, measurements: measurements ?? undefined } : { sex: "men", manualKg: null });
     const cur = m?.current;
     const bwVal = manualKg ? ctx.kg(manualKg) : "";
     const rows = m ? m.blocks.map((b) => `<tr><td class="caption-5">${day(b.start)} to ${day(b.end)}</td>
@@ -80,13 +102,20 @@ export function mountSinclair(main: HTMLElement, banner: string, ws: HevyWorkout
           <button id="usebw" class="btn button-sm" type="button"${measurements ? " disabled" : ""}>${measurements ? `Using ${measurements.length} Hevy weigh ins` : "Read my Hevy bodyweights"}</button>
           ${bwErr ? `<p class="caption-5 err" role="alert">${ctx.esc(bwErr)}</p>` : ""}</div>`}
       </form></details>
-      ${!sex ? `<p class="body-3">Pick the men's or women's coefficient table to see your Sinclair.</p>` : m!.note ? `<p class="body-3">${ctx.esc(m!.note)}</p>` : `
+      ${!sex ? `<p class="body-3">Pick the men's or women's coefficient table to see your Sinclair. Your total is below already.</p>` : ""}
+      ${m!.note ? `<p class="body-3">${ctx.esc(m!.note)}</p>` : `
       <section class="stack-16" data-dashboard aria-label="Sinclair summary">
-      <div class="verdict stack-8">
-        <p class="caption-5">Current block, ${day(cur!.start)} to ${day(cur!.end)}</p>
-        <p><span class="key num">${cur!.sinclair !== null ? cur!.sinclair.toFixed(1) : (cur!.totalKg !== null ? ctx.kg(cur!.totalKg) + " " + ctx.unit : "–")}</span>
-          <span class="caption-5">${cur!.sinclair !== null ? `Sinclair points, ${m!.table.cycle} ${sex === "men" ? "men's" : "women's"} table` : cur!.totalKg !== null ? "total; add a bodyweight for Sinclair" : "no total in this block"}</span></p>
-        ${cur!.totalKg !== null ? `<p class="body-6">Total ${ctx.kg(cur!.totalKg)} ${ctx.unit} = ${ctx.kg(cur!.snatch!.weightKg)} + ${ctx.kg(cur!.cj!.weightKg)}${cur!.bwKg ? ` at ${ctx.kg(cur!.bwKg)} ${ctx.unit} bodyweight${cur!.bwSource === "hevy" && cur!.bwDate ? ` (from Hevy, ${day(new Date(cur!.bwDate + "T12:00:00Z"))})` : ""}` : ""}.</p>` : ""}
+      <div class="board sboard">
+        <p class="strip"><span>Current block <b>${day(cur!.start)} to ${day(cur!.end)}</b></span>${cur!.bwKg ? `<span>Bodyweight <b>${ctx.kg(cur!.bwKg)} ${ctx.unit}</b></span>` : ""}</p>
+        <div class="sb-in stack-16">
+          <p class="sb-score">${cur!.sinclair !== null ? `<span class="score-xl" data-flow="${cur!.sinclair.toFixed(1)}" data-flow-id="sinclair">${cur!.sinclair.toFixed(1)}</span>` : `<span class="score-xl">${cur!.totalKg !== null ? ctx.kg(cur!.totalKg) : "–"}</span>`}
+            <span class="caption-5">${cur!.sinclair !== null ? `Sinclair points, ${m!.table.cycle} ${sex === "men" ? "men's" : "women's"} table` : cur!.totalKg !== null ? `${ctx.unit} total; ${sex ? "add a bodyweight" : "pick a table and add a bodyweight"} for Sinclair` : "no total in this block"}</span></p>
+          ${ctx.award && sex ? ctx.award(m!.blocks, sex) : ""}
+          ${cur!.totalKg !== null ? `<div class="atts" aria-hidden="true"><div class="att"><span class="att-t">Snatch</span><span class="score">${ctx.kg(cur!.snatch!.weightKg)}</span></div><span class="att-op">+</span>
+            <div class="att"><span class="att-t">Clean &amp; jerk</span><span class="score">${ctx.kg(cur!.cj!.weightKg)}</span></div><span class="att-op">=</span>
+            <div class="att att-total"><span class="att-t">Total</span><span class="score">${ctx.kg(cur!.totalKg)}</span></div></div>
+          <p class="sr-only">Total ${ctx.kg(cur!.totalKg)} ${ctx.unit} = ${ctx.kg(cur!.snatch!.weightKg)} + ${ctx.kg(cur!.cj!.weightKg)}${cur!.bwKg ? ` at ${ctx.kg(cur!.bwKg)} ${ctx.unit} bodyweight${cur!.bwSource === "hevy" && cur!.bwDate ? ` (from Hevy, ${day(new Date(cur!.bwDate + "T12:00:00Z"))})` : ""}` : ""}.</p>${cur!.bwKg && cur!.bwSource === "hevy" && cur!.bwDate ? `<p class="caption-5" aria-hidden="true">Bodyweight from Hevy, ${day(new Date(cur!.bwDate + "T12:00:00Z"))}.</p>` : ""}` : ""}
+        </div>
       </div>
       ${chart(m!.blocks.map((b) => ({ x: day(b.end), y: useSinclair ? b.sinclair : (b.totalKg === null ? null : Number(ctx.kg(b.totalKg))) })), useSinclair ? "Sinclair" : "Total", useSinclair ? "points" : ctx.unit, main.clientWidth - 32, ctx.demo ? "Sample lifter, synthetic data. " : "")}
       </section>
@@ -94,6 +123,7 @@ export function mountSinclair(main: HTMLElement, banner: string, ws: HevyWorkout
       <table class="sin"><thead><tr class="caption-3"><th>Block</th><th class="r">Snatch</th><th class="r">C&amp;J</th><th class="r">Total</th><th class="r">Bodyweight</th><th class="r">Sinclair</th></tr></thead><tbody>${rows}</tbody></table></details>
       <p class="caption-5">${ctx.demo ? "The sample bodyweight is used for every block. " : m!.blocks.some((b) => b.bwSource === "manual") ? "Where Hevy has no weigh in, the bodyweight you typed is used for every block. " : ""}Coefficients: IWF ${m!.table.cycle} cycle. Estimates, not official results. <a href="/sources/">Sources</a></p>`}
     </div>`;
+    rollNumbers(main);
     main.querySelectorAll<HTMLInputElement>('input[name="sex"]').forEach((r) => (r.onchange = () => { prefs.sex = r.value as "men" | "women"; writePrefs(prefs); draw(); }));
     const bw = main.querySelector<HTMLInputElement>("#bw");
     if (bw && !ctx.demo) bw.onchange = () => {

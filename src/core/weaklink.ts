@@ -88,6 +88,11 @@ export function cleanOverCjText(c: { cleanKg: number; cjKg: number }, w: (kg: nu
   return `Your best clean (${w(c.cleanKg)} ${unit}) is heavier than your best clean & jerk (${w(c.cjKg)} ${unit}): you have cleaned weights you did not jerk, so the jerk looks like what caps your clean & jerk.`;
 }
 
+/** One short secondary line for the board (the long form stays in the coach text). */
+export function cleanOverCjShort(c: { cleanKg: number; cjKg: number }, w: (kg: number) => string, unit: string): string {
+  return `Also: you clean ${w(c.cleanKg - c.cjKg)} ${unit} more than you clean & jerk, so your jerk is close behind.`;
+}
+
 /** Plain text a lifter can paste to their coach: verdict, bests with dates, ratios with ranges. No links, no branding beyond one line. */
 export function summaryText(m: WeakLinkModel, f: { w: (kg: number) => string; unit: string; day: (iso: string) => string }): string {
   const pc = (v: number) => `${(v * 100).toFixed(1)}%`;

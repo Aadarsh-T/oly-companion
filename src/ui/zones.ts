@@ -2,10 +2,38 @@
 // on one shared scale (0 to 32 reps per session), value right aligned, status in words.
 import { zonesModel, zonesVerdict, zonesAction, zonesLiftLine, zoneLabel, JUDGED, type ZonesModel } from "../core/zonesModel.ts";
 import type { HevyWorkout } from "../core/types.ts";
+import type { ZoneLift } from "../core/zonesModel.ts";
 
 const MAX = 32;
 const pos = (v: number) => `${Math.max(0, Math.min(100, (v / MAX) * 100)).toFixed(1)}%`;
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+// REDESIGN s4.2: one row per judged lift, 4 zones drawn as stacks of plate discs (one disc per 2 reps, a thin disc for an odd
+// rep), Prilepin's range as a chalk bracket beside each stack. Red discs only for a heavy zone that is over (the limiter).
+const SHORT: Record<string, string> = { "<70": "<70%", "70-80": "70-80%", "80-90": "80-90%", "90+": "90%+" };
+const DISC = 6, BASE = 108;
+const dy = (reps: number) => BASE - (reps / 2) * DISC;
+let pidN = 0;
+export function stacksSvg(l: ZoneLift, judged: boolean): string {
+  const pid = `zh${++pidN}`;
+  const cols = l.cells.map((c, j) => {
+    const x0 = j * 80 + 14;
+    const heavyOver = judged && c.status === "over" && (c.zone === "90+" || c.zone === "80-90");
+    const cls = heavyOver ? "zd-red" : judged && c.status === "in" ? "zd-in" : "zd";
+    const n = c.medianReps === null ? 0 : Math.round(Math.min(c.medianReps, 34));
+    const discs: string[] = [];
+    for (let i = 0; i < Math.floor(n / 2); i++) discs.push(`<rect class="${cls}" x="${x0}" y="${BASE - (i + 1) * DISC + 1}" width="40" height="${DISC - 1}" rx="2"/>`);
+    if (n % 2) discs.push(`<rect class="${cls}" x="${x0 + 8}" y="${BASE - (Math.floor(n / 2) + 1) * DISC + 3}" width="24" height="${DISC - 3}" rx="1.5"/>`);
+    const y1 = dy(c.range[1]), y0 = dy(c.range[0]);
+    // The median sits under the floor, above the zone label, so it never overlaps the hatch (QA 14).
+    // Prilepin's range as the same chalk hatch the Weak link sleeves use, behind the stack, no separate edge line (QA 21).
+    const bracket = `<rect class="zband" x="${x0 - 4}" y="${y1}" width="48" height="${y0 - y1}" fill="url(#${pid})"/>`;
+    const lab = `<text class="zlab" x="${x0 + 20}" y="142" text-anchor="middle">${SHORT[c.zone] ?? c.zone}</text>`;
+    const val = `<text class="zval-t${heavyOver ? " bad" : ""}" x="${x0 + 20}" y="125" text-anchor="middle">${c.medianReps === null ? "–" : fmt(c.medianReps)}</text>`;
+    return `<line class="zfloor" x1="${x0 - 6}" x2="${x0 + 46}" y1="${BASE + .5}" y2="${BASE + .5}"/>${bracket}${discs.join("")}${val}${lab}`;
+  }).join("");
+  return `<svg class="zstacks" viewBox="0 0 320 147" aria-hidden="true"><defs><pattern id="${pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" class="zh-a"/><rect x="3" width="3" height="6" class="zh-b"/></pattern></defs>${cols}</svg>`;
+}
 
 export function zonesHtml(ws: HevyWorkout[], now: Date, weeks: 4 | 8, opts: { demo: boolean; kg: (n: number) => string; unit: string; esc: (s: string) => string; q: (extra: string) => string }) {
   const m: ZonesModel = zonesModel(ws, now, weeks);
@@ -54,15 +82,18 @@ export function zonesHtml(ws: HevyWorkout[], now: Date, weeks: 4 | 8, opts: { de
       <details class="more stack-16"><summary class="caption-4">See reps per zone</summary>${jl.map((l) => `<div class="stack-8"><h3 class="body-5">${opts.esc(l.label)}</h3>${detailOf.get(l.lift)}</div>`).join("")}</details>
     </section>`
     : lifts.filter((_, i) => JUDGED.includes(m.lifts[i].lift)).join("");
+  const stacksHtml = jl.length ? `<div class="zrows"><p class="caption-5">One disc = 2 reps per session (median). Hatched: Prilepin's range.</p>${jl.map((l) => `<div class="zrow"><p class="title-4 zrow-n">${opts.esc(l.label)}</p>${stacksSvg(l, true)}<p class="sr">${opts.esc(l.label)}: ${l.cells.map((c) => `${zoneLabel(c.zone)} ${c.medianReps === null ? "none" : fmt(c.medianReps) + (c.medianReps === 1 ? " rep" : " reps")}, Prilepin ${c.range[0]} to ${c.range[1]}`).join("; ")}</p></div>`).join("")}</div>` : "";
   const squatHtml = lifts.filter((_, i) => !JUDGED.includes(m.lifts[i].lift)).join("");
   const tab = (w: number) => `<a class="seg caption-4${w === weeks ? " on" : ""}" href="${opts.q(`view=zones&weeks=${w}`)}"${w === weeks ? ' aria-current="page"' : ""}>Last ${w} weeks</a>`;
   return `<div class="stack-32">
     <div class="stack-8">
-      <h1 class="heading-5">Intensity zones (Prilepin)</h1>
+      <h1 class="heading-5">Training load</h1>
+      <p class="body-5">Prilepin zones</p>
       <p class="caption-5">Reps per session in each zone, as % of your current best. Prilepin's table is a classic chart of how many reps elite lifters did per session at each intensity. Warmups and sets under 50% are left out.</p>
       <nav class="segs" aria-label="Period">${tab(4)}${tab(8)}</nav>
     </div>
     <div class="verdict"><p class="body-3">${opts.esc(zonesVerdict(m))}</p>${zonesAction(m) ? `<p class="caption-4 action">${opts.esc(zonesAction(m))}</p>` : ""}</div>
+    ${stacksHtml}
     ${judgedHtml}
     ${squatHtml ? `<details class="more stack-16"><summary class="body-5 sum">Squats (shown, not judged) <span class="caption-5">Prilepin's data is snatch and clean &amp; jerk only</span></summary>${squatHtml}</details>` : ""}
     ${m.lifts.length ? `<details class="more"><summary class="caption-4">How to read the zones</summary><p class="caption-5">Big number: your median reps per session in that zone, over the sessions that reached it. Grey band: Prilepin's range, the same for every lift: ${m.lifts[0].cells.map((c) => `${zoneLabel(c.zone)} ${c.range[0]} to ${c.range[1]}`).join(" · ")}.</p></details>` : ""}

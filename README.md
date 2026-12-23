@@ -24,7 +24,7 @@ Sample data mode (`/app/?demo=1`): a deterministic synthetic lifter, always labe
   limited concurrency and 429 backoff. Workouts stay in the browser.
 - src/ui/ - vanilla DOM screens (app.ts = weak link + routing; zones, sinclair, session).
 - src/demo/sampleLifter.ts - synthetic sample lifter for demo mode and tests.
-- public/ - static pages (start, privacy, terms, sources, 404), styles, self-hosted Geist fonts (OFL). `npm run build`
+- public/ - static pages (start, privacy, terms, sources, 404), styles, self-hosted Big Shoulders Display + Bricolage Grotesque fonts (OFL). `npm run build`
   writes public/app/app.js.
 
 ## Commands
@@ -40,5 +40,8 @@ Sample data mode (`/app/?demo=1`): a deterministic synthetic lifter, always labe
 - POST /v1/routines on a free account with 4 routines -> 403 {"error":"routine-limit-exceeded"}.
 - 429 has an empty body and no Retry-After; the 1,000 req / 5 min limit is per server IP, shared by all users.
 
+## Feedback
+Open an issue: https://github.com/Aadarsh-T/oly-companion/issues
+
 ## Licence
-MIT (code). Fonts: Geist and Geist Mono, SIL Open Font License.
+MIT (code). Fonts: Big Shoulders Display and Bricolage Grotesque (used in the app), Geist (legacy files), SIL Open Font License. canvas-confetti (ISC, bundled). number-flow (MIT, bundled).

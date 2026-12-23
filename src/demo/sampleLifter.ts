@@ -65,8 +65,11 @@ export function sampleWorkouts(end: Date = new Date(), seed = 20261222): HevyWor
         sets("Clean and Jerk", P.cleanJerk, testWeek ? [[0.9, 1, 1], [0.95, 1, 1], [1.0, 1, 1]] : [[0.88, 1, 3], [0.94, 1, 1], [1.0, 1, 1]], 0.15);
         sets("Front Squat", P.frontSquat, [[0.86, 3, 4]]);
       } else if (d === 4) { // light technique
+        // technique work under 70% (QA 10: real lifters do lots of it); missP 0 keeps the seeded rand() sequence unchanged
+        sets("Snatch", P.snatch, [[0.68, 3, 3]]);
+        sets("Clean and Jerk", P.cleanJerk, [[0.68, 2, 3]]);
         sets("Power Snatch", P.powerSnatch, [[0.9, 2, 4]]);
-        sets("Clean", P.clean, [[0.85, 2, 4]]);
+        sets("Clean", P.clean, [[0.65, 2, 2], [0.85, 2, 4]]);
         sets("Clean Pull", P.clean, [[1.0, 3, 3]]);
       } else { // Saturday heavy
         sets("Snatch", P.snatch, [[0.92, 1, 4]], 0.3);

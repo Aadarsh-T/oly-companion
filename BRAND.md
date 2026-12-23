@@ -1,4 +1,4 @@
-# BRAND - read before designing anything
+# BRAND (draft 2026-12-22) - read before designing anything
 Binding rules: ../design/DESIGN.md (elayadesign PART B + exceptions). References and why: ../design/REFERENCES.md.
 System anchor: Plausible live demo (measured). Domain anchor: a meet scoresheet (attempt columns, struck through misses).
 
