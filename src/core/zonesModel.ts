@@ -97,7 +97,7 @@ export function zonesAction(m: ZonesModel): string {
 
 /** One short line per judged lift for the collapsed Training load view (UX.md: about 8 numbers visible by default).
  *  Names only the zones outside Prilepin's range, with the median reps there; "within" otherwise. */
-export function zonesLiftLine(l: ZoneLift): { text: string; heavyOver: boolean } {
+export function zonesLiftLine(l: ZoneLift): { text: string; heavyOver: boolean; shared?: string; most?: string } {
   const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   const reps = (n: number) => `${fmt(n)} rep${n === 1 ? "" : "s"}`;
   const reached = l.cells.filter((c) => c.status !== "none");
@@ -115,10 +115,14 @@ export function zonesLiftLine(l: ZoneLift): { text: string; heavyOver: boolean }
   const under = top ? `${FROM[underCells[underCells.length - 1].zone]} and up` : list(underCells.map((c) => zoneLabel(c.zone)));
   // QA 22: name the zone that is furthest short (relative to Prilepin's floor) so each lift's line carries its own numbers.
   const worst = underCells.reduce<ZoneCell | null>((w, c) => (c.medianReps === null ? w : !w || (c.range[0] - c.medianReps) / c.range[0] > (w.range[0] - (w.medianReps as number)) / w.range[0] ? c : w), null);
-  const most = worst && underCells.length > 1 ? `, most at ${zoneLabel(worst.zone)} (${reps(worst.medianReps as number)} vs ${worst.range[0]} to ${worst.range[1]})` : "";
+  // QA 28: "most below 70%", not "most at below 70%".
+  const mostZ = worst ? `${worst.zone === "<70" ? "" : "at "}${zoneLabel(worst.zone)} (${reps(worst.medianReps as number)} vs ${worst.range[0]} to ${worst.range[1]})` : "";
+  const most = worst && underCells.length > 1 ? `, most ${mostZ}` : "";
   const off = [over.length ? `more reps than Prilepin at ${list(over)}` : "", underCells.length ? `fewer reps than Prilepin at ${under}${most}` : ""].filter(Boolean);
   const heavyNone = l.cells.filter((c) => (c.zone === "90+" || c.zone === "80-90") && c.status === "none").length === 2;
   if (!off.length) return { text: heavyNone ? "Within Prilepin where you trained; nothing at 80% and up." : "Within Prilepin in every zone you reached.", heavyOver };
   const s = off.join("; ");
-  return { text: s[0].toUpperCase() + s.slice(1) + ".", heavyOver };
+  // Polish 2: when every lift shares the same "fewer reps" clause, the screen says it once and keeps only "most short at ..." per lift.
+  const parts = !over.length && underCells.length ? { shared: `Fewer reps than Prilepin at ${under}`, most: most ? `Most short ${mostZ}.` : "" } : {};
+  return { text: s[0].toUpperCase() + s.slice(1) + ".", heavyOver, ...parts };
 }

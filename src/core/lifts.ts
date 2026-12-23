@@ -26,23 +26,34 @@ const norm = (s: string) => s.toLowerCase().replace(/&/g, " and ").replace(/[^a-
 const RULES: Array<[RegExp, LiftKey]> = [
   [/^(muscle )?snatch pull/, "snatchPull"],
   [/^clean pull/, "cleanPull"],
-  [/^power snatch/, "powerSnatch"],
-  [/^hang (power )?snatch/, "hangSnatch"],
+  [/^power snatch hang\b(?!.*\bpull)/, "hangSnatch"], // "Power Snatch (Hang)" = hang power snatch, same as "Hang Power Snatch"
+  [/^power clean hang\b(?!.*\bpull)/, "hangClean"],
+  [/^power snatch(?!.*\bpull)/, "powerSnatch"],
+  [/^(high )?hang (power |squat )?snatch(?!.*\bpull)/, "hangSnatch"], // also "High Hang Snatch", "Hang Squat Snatch"
   [/^overhead squat/, "overheadSquat"],
+  [/^snatch (high )?hang\b(?!.*\bpull)/, "hangSnatch"], // position-suffix names, e.g. "Snatch (Hang)"
+  [/^clean (high )?hang\b(?!.*\bpull)/, "hangClean"],
   [/^(squat )?snatch( barbell)?$/, "snatch"],
   [/^(squat )?clean and (split |push |power )?jerk( barbell)?$/, "cleanJerk"],
-  [/^power clean/, "powerClean"],
-  [/^hang (power )?clean/, "hangClean"],
+  [/^power clean(?!.*\bpull)/, "powerClean"],
+  [/^(high )?hang (power |squat )?clean(?!.*\bpull)/, "hangClean"],
   [/^(squat )?clean( barbell)?$/, "clean"],
-  [/^(split |push |power )?jerk( barbell)?$/, "jerk"],
-  [/^front squat/, "frontSquat"],
-  [/^(back )?squat( barbell)?$/, "backSquat"],
-  [/^(high bar |low bar )?back squat/, "backSquat"],
+  [/^(split |push |power |squat )?jerk( barbell)?$/, "jerk"],
+  [/^(paused? )?front squat/, "frontSquat"], // "Pause Front Squat" = "Front Squat (Paused)"
+  [/^(paused? )?(back )?squat( barbell)?$/, "backSquat"],
+  [/^(paused? )?(high bar |low bar )?back squat/, "backSquat"],
+  [/^(high bar|low bar) squat( barbell)?$/, "backSquat"],
 ];
+
+// Hevy names equipment variants with a suffix, e.g. "Front Squat (Dumbbell)", "Power Clean (Kettlebell)",
+// "Front Squat (Smith Machine)". Only barbell lifts belong in bests, ratios and zones, so any other
+// equipment word rules a title out (a custom mapping, checked first, still wins).
+const NOT_BARBELL = /\b(dumbbells?|db|kettlebells?|kb|smith|machine|cable|band|banded|bands|landmine|trap bar|hex bar|sandbag|bodyweight|ez bar|safety bar|ssb|plate|medicine ball|resistance|pvc|dowel|stick|broomstick|broom)\b/;
 
 export function liftOf(title: string, templateId?: string, custom: Record<string, LiftKey> = {}): LiftKey | null {
   if (templateId && custom[templateId]) return custom[templateId];
   const t = norm(title);
+  if (NOT_BARBELL.test(t)) return null;
   for (const [re, key] of RULES) if (re.test(t)) return key;
   return null;
 }

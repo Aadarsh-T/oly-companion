@@ -17,7 +17,10 @@ for (const [w, h, file, scale] of [[1088, 600, "weak-link-sample.png", 1], [390,
   });
   await p.goto("http://oc.test/app/?demo=1"); await p.waitForTimeout(1200);
   if (await p.$("dialog[open]")) { await p.keyboard.press("Escape"); await p.waitForTimeout(300); }
-  await p.addStyleTag({ content: ".board .segs, .board a, .board button { display: none !important; }" }); // a picture must not look clickable
+  // a picture must not look clickable; polish 4: the landing hero already shows the 82 kg bar, so the preview shows the verdict
+  // with the two key ratio rows in place of the bars (rows moved into the board for the picture only).
+  await p.addStyleTag({ content: ".board .segs, .board a, .board button, .board .bars, .board details { display: none !important; } .board .rows { align-self: center; }" });
+  await p.evaluate(() => { const h = document.querySelector(".board-hero"), r = document.querySelector(".rows"); if (h && r) h.appendChild(r); });
   const el = await p.$(".board"); await el.screenshot({ path: img + file });
   const bb = await el.boundingBox(); console.log(file, Math.round(bb.width), Math.round(bb.height));
 }

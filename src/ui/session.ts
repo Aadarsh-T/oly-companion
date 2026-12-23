@@ -2,6 +2,7 @@
 import { TEMPLATES, buildSession, groupSets, templateIdsFromHistory, routinePayload, saveErrorMessage, type Plan } from "../core/session.ts";
 import { collectSets, maxBests } from "../core/bests.ts";
 import { barbell, barLoad } from "./barbell.ts";
+import { refocus } from "./focus.ts";
 import { KG_PLATES, KG_PLATES_15, LB_PLATES, fromKg, type PlateSet } from "../core/plates.ts";
 import { LIFT_LABEL, type LiftKey } from "../core/lifts.ts";
 import type { HevyWorkout } from "../core/types.ts";
@@ -41,7 +42,7 @@ export function mountSession(main: HTMLElement, banner: string, ws: HevyWorkout[
       <table class="plan"><thead><tr class="caption-3"><th>Sets</th><th class="r">%</th><th class="r">Load (${ctx.unit})</th><th class="r">Reps</th><th>On the bar${ctx.unit === "kg" ? ", 2.5 kg collars" : ""}</th></tr></thead><tbody>${rows}</tbody></table>${ctx.demo ? "" : saved}</section>`;
   }).join("");
 
-  const draw = () => {
+  const draw = (focusSel: string | null = null) => {
     const t = TEMPLATES.find((x) => x.id === tid)!;
     const plan = buildSession(t, bestsKg, ctx.unit, plates());
     const canSave = !ctx.demo && plan.items.some((i) => ids[i.lift]);
@@ -61,18 +62,16 @@ export function mountSession(main: HTMLElement, banner: string, ws: HevyWorkout[
         ${ctx.demo ? `<a class="btn btn-hevy button-sm" href="/auth/start">Connect Hevy to save</a>`
           : `<button id="save" class="btn btn-hevy button-sm" type="button"${canSave && !saving && !saved ? "" : " disabled"}>${saving ? "Saving…" : saved ? "Saved to Hevy" : "Save to Hevy as a routine"}</button>`}
         <p class="caption-5">${ctx.demo ? "Sample lifter: connect your Hevy account to save a session as a routine." : "Creates one new routine in Hevy. Free Hevy accounts hold up to 4 routines."}</p>
-        ${ctx.demo ? `<div class="goodlift gl-preview"><div class="gl-lights" aria-hidden="true"><span></span><span></span><span></span></div>
-          <div class="stack-8"><p class="gl-t">Good lift</p><p class="caption-5">After a save you get this: three white lights and the routine waiting in Hevy.</p></div></div>` : ""}
-        ${msg && msgKind === "ok" ? `<div class="goodlift" role="status"><div class="gl-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+        ${msg && msgKind === "ok" ? `<div class="goodlift" id="savemsg" tabindex="-1" role="status"><div class="gl-lights" aria-hidden="true"><span></span><span></span><span></span></div>
           <div class="stack-8"><p class="gl-t">Good lift</p><p class="body-6">Three white lights. ${ctx.esc(msg)} <a class="caption-4" href="https://hevy.com/routines" target="_blank" rel="noopener">Open my routines in Hevy</a></p></div></div>`
-          : msg ? `<p class="body-6 ${msgKind === "err" ? "err" : ""}" role="${msgKind === "err" ? "alert" : "status"}">${ctx.esc(msg)}</p>` : ""}
+          : msg ? `<p id="savemsg" tabindex="-1" class="body-6 ${msgKind === "err" ? "err" : ""}" role="${msgKind === "err" ? "alert" : "status"}">${ctx.esc(msg)}</p>` : ""}
       </div>
     </div>`;
-    main.querySelectorAll<HTMLButtonElement>("[data-t]").forEach((b) => (b.onclick = () => { tid = b.dataset.t!; ls.set("oc_template", tid); msg = ""; draw(); }));
-    main.querySelectorAll<HTMLButtonElement>("[data-bar]").forEach((b) => (b.onclick = () => { bar = b.dataset.bar as "20" | "15"; ls.set("oc_bar", bar); msg = ""; draw(); }));
+    main.querySelectorAll<HTMLButtonElement>("[data-t]").forEach((b) => (b.onclick = () => { tid = b.dataset.t!; ls.set("oc_template", tid); msg = ""; draw(`[data-t="${tid}"]`); }));
+    main.querySelectorAll<HTMLButtonElement>("[data-bar]").forEach((b) => (b.onclick = () => { bar = b.dataset.bar as "20" | "15"; ls.set("oc_bar", bar); msg = ""; draw(`[data-bar="${bar}"]`); }));
     const save = main.querySelector<HTMLButtonElement>("#save");
     if (save && canSave && !saved) save.onclick = async () => {
-      saving = true; msg = ""; draw();
+      saving = true; msg = ""; draw("#save");
       const { body, skipped } = routinePayload(plan, ids);
       try {
         const r = await fetch("/api/v1/routines", { method: "POST", credentials: "same-origin",
@@ -82,8 +81,9 @@ export function mountSession(main: HTMLElement, banner: string, ws: HevyWorkout[
           msg = `Saved "${body.routine.title}" to your Hevy routines. In the Hevy app it is on the Workout tab.${skipped.length ? ` Left out: ${skipped.map((l) => LIFT_LABEL[l].toLowerCase()).join(", ")}.` : ""}`;
         } else { msgKind = "err"; msg = saveErrorMessage(r.status, await r.json().catch(() => null)); }
       } catch { msgKind = "err"; msg = "Could not reach Hevy. Check your connection and save again. Nothing was changed."; }
-      saving = false; draw();
+      saving = false; draw("#savemsg");
     };
+    refocus(main, focusSel);
   };
   draw();
 }

@@ -24,6 +24,44 @@ test("lift matching by Hevy title", () => {
   assert.equal(liftOf("Bench Press (Barbell)"), null);
   assert.equal(liftOf("Goblet Squat"), null);
   assert.equal(liftOf("My oly thing", "C1", { C1: "snatch" }), "snatch");
+  // Hevy-style equipment suffixes: barbell variants match, other equipment never does.
+  assert.equal(liftOf("Front Squat (Barbell)"), "frontSquat");
+  assert.equal(liftOf("Power Clean (Barbell)"), "powerClean");
+  assert.equal(liftOf("Clean and Jerk (Barbell)"), "cleanJerk");
+  assert.equal(liftOf("High Bar Squat"), "backSquat");
+  assert.equal(liftOf("Snatch (Hang)"), "hangSnatch");
+  assert.equal(liftOf("Power Snatch (Hang)"), "hangSnatch");
+  assert.equal(liftOf("Power Clean (Hang)"), "hangClean");
+  assert.equal(liftOf("Hang Power Snatch"), "hangSnatch");
+  assert.equal(liftOf("Squat Jerk"), "jerk");
+  assert.equal(liftOf("Squat Jerk (Barbell)"), "jerk");
+  assert.equal(liftOf("Squat"), "backSquat");
+  assert.equal(liftOf("Pause Front Squat"), "frontSquat");
+  assert.equal(liftOf("Paused Back Squat"), "backSquat");
+  assert.equal(liftOf("Pause Squat"), "backSquat");
+  assert.equal(liftOf("Pause Snatch"), null);
+  assert.equal(liftOf("Clean (Hang)"), "hangClean");
+  assert.equal(liftOf("Clean (Hang, Barbell)"), "hangClean");
+  assert.equal(liftOf("Hang Squat Clean"), "hangClean"); // QA 37
+  assert.equal(liftOf("Hang Squat Snatch"), "hangSnatch");
+  assert.equal(liftOf("High Hang Snatch"), "hangSnatch");
+  assert.equal(liftOf("High Hang Clean"), "hangClean");
+  assert.equal(liftOf("Snatch (High Hang)"), "hangSnatch");
+  assert.equal(liftOf("Hang Clean Pull"), null); // a pull, not a hang clean
+  assert.equal(liftOf("High Hang Snatch Pull"), null);
+  assert.equal(liftOf("Power Clean Pull"), null); // QA 38: pulls never count as the lift
+  assert.equal(liftOf("Power Snatch Pull"), null);
+  assert.equal(liftOf("Snatch (High Hang) Pull"), null);
+  assert.equal(liftOf("Power Clean (Hang) Pull"), null);
+  assert.equal(liftOf("Power Clean"), "powerClean");
+  assert.equal(liftOf("Power Snatch (Hang)"), "hangSnatch");
+  for (const t of ["Front Squat (Dumbbell)", "Front Squat (Smith Machine)", "Front Squat (Kettlebell)", "Power Clean (Dumbbell)",
+    "Hang Clean (Kettlebell)", "Power Snatch (Dumbbell)", "Hang Snatch (Dumbbell)", "Overhead Squat (Dumbbell)", "Dumbbell Snatch",
+    "Snatch (Kettlebell)", "Squat (Smith Machine)", "Squat (Machine)", "Clean and Press", "Snatch Balance",
+    "Overhead Squat (PVC)", "Snatch (Dowel)", "Broomstick Overhead Squat"]) {
+    assert.equal(liftOf(t), null, t);
+  }
+  assert.equal(liftOf("Front Squat (Dumbbell)", "C2", { C2: "frontSquat" }), "frontSquat");
 });
 
 const W = (id: string, date: string, title: string, sets: Array<[string, number, number]>): HevyWorkout => ({

@@ -3,6 +3,7 @@
 import { sinclairModel, type BodyWeight } from "../core/sinclairModel.ts";
 import { toKg } from "../core/plates.ts";
 import { rollNumbers } from "./flow.ts";
+import { refocus } from "./focus.ts";
 import type { HevyWorkout } from "../core/types.ts";
 
 export interface Prefs { sex?: "men" | "women"; bw?: number } // bw in kg
@@ -65,7 +66,9 @@ export function mountSinclair(main: HTMLElement, banner: string, ws: HevyWorkout
   const prefs = readPrefs();
   let measurements: BodyWeight[] | null = null, bwErr = "";
   const demoBw = 80.6; // sample lifter only, labelled
-  const draw = () => {
+  const draw = (focusSel: string | null = null) => {
+    // QA 34: an open settings panel stays open across re-renders (edit -> commit must not snap it shut).
+    const wasOpen = !!main.querySelector<HTMLDetailsElement>("details.settings")?.open;
     const sex = prefs.sex ?? (ctx.demo ? "men" : null); // the sample lifter is a man; real users choose
     const manualKg = ctx.demo ? demoBw : prefs.bw ?? null;
     // No table chosen yet: still show the total board (the total needs no table; Sinclair stays empty until a table is picked).
@@ -87,7 +90,7 @@ export function mountSinclair(main: HTMLElement, banner: string, ws: HevyWorkout
     main.innerHTML = banner + `<div class="stack-32">
       <div class="stack-8"><h1 class="heading-5">Sinclair</h1>
         <p class="caption-5">Sinclair is a score that lets lifters of different bodyweights compare totals. Total = best made snatch + best made clean &amp; jerk in each 4 week block; Sinclair = total x the IWF coefficient for your bodyweight.</p></div>
-      <details class="more settings"${ready ? "" : " open"}>${settingsSummary}
+      <details class="more settings"${ready && !wasOpen ? "" : " open"}>${settingsSummary}
       <form class="sform" onsubmit="return false">
         <fieldset class="stack-8"><legend class="caption-3">Coefficient table</legend>
           <label class="body-6"><input type="radio" name="sex" value="men"${sex === "men" ? " checked" : ""}> Men</label>
@@ -124,20 +127,24 @@ export function mountSinclair(main: HTMLElement, banner: string, ws: HevyWorkout
       <p class="caption-5">${ctx.demo ? "The sample bodyweight is used for every block. " : m!.blocks.some((b) => b.bwSource === "manual") ? "Where Hevy has no weigh in, the bodyweight you typed is used for every block. " : ""}Coefficients: IWF ${m!.table.cycle} cycle. Estimates, not official results. <a href="/sources/">Sources</a></p>`}
     </div>`;
     rollNumbers(main);
-    main.querySelectorAll<HTMLInputElement>('input[name="sex"]').forEach((r) => (r.onchange = () => { prefs.sex = r.value as "men" | "women"; writePrefs(prefs); draw(); }));
+    main.querySelectorAll<HTMLInputElement>('input[name="sex"]').forEach((r) => (r.onchange = () => { prefs.sex = r.value as "men" | "women"; writePrefs(prefs); draw(`input[name="sex"][value="${r.value}"]`); }));
     const bw = main.querySelector<HTMLInputElement>("#bw");
-    if (bw && !ctx.demo) bw.onchange = () => {
+    // QA 33: 'change' fires before Tab moves focus, so re-render on the next tick and keep focus where the user went.
+    if (bw && !ctx.demo) bw.onchange = () => setTimeout(() => {
+      const a = document.activeElement as HTMLElement | null;
+      const sel = a && a !== bw && a.id && main.contains(a) ? `#${a.id}` : "#bw";
       const v = parseFloat(bw.value.replace(",", "."));
-      if (v > 20 && v < 400) { prefs.bw = Math.round(toKg(v, ctx.unit) * 100) / 100; writePrefs(prefs); draw(); }
-      else if (!bw.value.trim()) { delete prefs.bw; writePrefs(prefs); draw(); }
-    };
+      if (v > 20 && v < 400) { prefs.bw = Math.round(toKg(v, ctx.unit) * 100) / 100; writePrefs(prefs); draw(sel); }
+      else if (!bw.value.trim()) { delete prefs.bw; writePrefs(prefs); draw(sel); }
+    }, 0);
     const use = main.querySelector<HTMLButtonElement>("#usebw");
     if (use) use.onclick = async () => {
       use.disabled = true; use.textContent = "Reading…";
       try { measurements = await ctx.loadBodyweights(); bwErr = measurements.length ? "" : "Hevy has no weigh ins for you. Type a bodyweight instead."; if (!measurements.length) measurements = null; }
       catch { bwErr = "Hevy did not return body measurements. Type a bodyweight instead."; }
-      draw();
+      draw("#usebw");
     };
+    refocus(main, focusSel);
   };
   draw();
 }

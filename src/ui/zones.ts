@@ -11,7 +11,7 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 // REDESIGN s4.2: one row per judged lift, 4 zones drawn as stacks of plate discs (one disc per 2 reps, a thin disc for an odd
 // rep), Prilepin's range as a chalk bracket beside each stack. Red discs only for a heavy zone that is over (the limiter).
 const SHORT: Record<string, string> = { "<70": "<70%", "70-80": "70-80%", "80-90": "80-90%", "90+": "90%+" };
-const DISC = 6, BASE = 108;
+const DISC = 10, BASE = 176;
 const dy = (reps: number) => BASE - (reps / 2) * DISC;
 let pidN = 0;
 export function stacksSvg(l: ZoneLift, judged: boolean): string {
@@ -27,18 +27,23 @@ export function stacksSvg(l: ZoneLift, judged: boolean): string {
     const y1 = dy(c.range[1]), y0 = dy(c.range[0]);
     // The median sits under the floor, above the zone label, so it never overlaps the hatch (QA 14).
     // Prilepin's range as the same chalk hatch the Weak link sleeves use, behind the stack, no separate edge line (QA 21).
-    const bracket = `<rect class="zband" x="${x0 - 4}" y="${y1}" width="48" height="${y0 - y1}" fill="url(#${pid})"/>`;
-    const lab = `<text class="zlab" x="${x0 + 20}" y="142" text-anchor="middle">${SHORT[c.zone] ?? c.zone}</text>`;
-    const val = `<text class="zval-t${heavyOver ? " bad" : ""}" x="${x0 + 20}" y="125" text-anchor="middle">${c.medianReps === null ? "–" : fmt(c.medianReps)}</text>`;
+    // Polish 2: a faint column from the floor to the top of the range sits behind the stack, so the stack shares the
+    // range's baseline and "inside / below the range" reads at a glance; the hatch marks Prilepin's min to max.
+    const bracket = `<rect class="zcol" x="${x0 - 4}" y="${y1}" width="48" height="${BASE - y1}" rx="2"/><rect class="zband" x="${x0 - 4}" y="${y1}" width="48" height="${y0 - y1}" fill="url(#${pid})"/>`;
+    const lab = `<text class="zlab" x="${x0 + 20}" y="${BASE + 34}" text-anchor="middle">${SHORT[c.zone] ?? c.zone}</text>`;
+    const val = `<text class="zval-t${heavyOver ? " bad" : ""}" x="${x0 + 20}" y="${BASE + 17}" text-anchor="middle">${c.medianReps === null ? "–" : fmt(c.medianReps)}</text>`;
     return `<line class="zfloor" x1="${x0 - 6}" x2="${x0 + 46}" y1="${BASE + .5}" y2="${BASE + .5}"/>${bracket}${discs.join("")}${val}${lab}`;
   }).join("");
-  return `<svg class="zstacks" viewBox="0 0 320 147" aria-hidden="true"><defs><pattern id="${pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" class="zh-a"/><rect x="3" width="3" height="6" class="zh-b"/></pattern></defs>${cols}</svg>`;
+  return `<svg class="zstacks" viewBox="0 0 320 ${BASE + 39}" aria-hidden="true"><defs><pattern id="${pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" class="zh-a"/><rect x="3" width="3" height="6" class="zh-b"/></pattern></defs>${cols}</svg>`;
 }
 
 export function zonesHtml(ws: HevyWorkout[], now: Date, weeks: 4 | 8, opts: { demo: boolean; kg: (n: number) => string; unit: string; esc: (s: string) => string; q: (extra: string) => string }) {
   const m: ZonesModel = zonesModel(ws, now, weeks);
   const word = { none: "none logged", under: "fewer than Prilepin", in: "within Prilepin", over: "more than Prilepin" } as const;
   const detailOf = new Map<string, string>();
+  const jLines0 = m.lifts.filter((l) => JUDGED.includes(l.lift)).map((l) => zonesLiftLine(l));
+  const sharedLine = jLines0.length > 1 && jLines0.every((x) => x.shared && x.shared === jLines0[0].shared && !x.heavyOver) && jLines0.some((x) => x.most)
+    ? `${jLines0.length === 2 ? "Both" : jLines0.length === 3 ? "All three" : "All"}: ${jLines0[0].shared![0].toLowerCase() + jLines0[0].shared!.slice(1)}.` : "";
   const lifts = m.lifts.map((l) => {
     const judged = JUDGED.includes(l.lift);
     const rows = l.cells.map((c) => {
@@ -63,9 +68,10 @@ export function zonesHtml(ws: HevyWorkout[], now: Date, weeks: 4 | 8, opts: { de
       <div class="lift-h"><h2 id="z-${l.lift}" class="title-3">${opts.esc(l.label)}</h2></div>${detail}</section>`;
     // Judged lifts: one compact line; the zone grid opens on demand, and is open already for a lift that is too heavy.
     const line = zonesLiftLine(l);
+    const text = sharedLine && line.most !== undefined ? line.most : line.text;
     return `<section class="stack-8 zlift" aria-labelledby="z-${l.lift}">
       <div class="lift-h"><h2 id="z-${l.lift}" class="title-3">${opts.esc(l.label)}</h2></div>
-      <p class="body-6 zline${line.heavyOver ? " limiter" : ""}">${opts.esc(line.text)}</p>
+      ${text ? `<p class="body-6 zline${line.heavyOver ? " limiter" : ""}">${opts.esc(text)}</p>` : ""}
       <details class="more stack-8"${line.heavyOver ? " open" : ""}><summary class="caption-4">See reps per zone</summary>${detail}</details>
     </section>`;
   });
@@ -82,7 +88,7 @@ export function zonesHtml(ws: HevyWorkout[], now: Date, weeks: 4 | 8, opts: { de
       <details class="more stack-16"><summary class="caption-4">See reps per zone</summary>${jl.map((l) => `<div class="stack-8"><h3 class="body-5">${opts.esc(l.label)}</h3>${detailOf.get(l.lift)}</div>`).join("")}</details>
     </section>`
     : lifts.filter((_, i) => JUDGED.includes(m.lifts[i].lift)).join("");
-  const stacksHtml = jl.length ? `<div class="zrows"><p class="caption-5">One disc = 2 reps per session (median). Hatched: Prilepin's range.</p>${jl.map((l) => `<div class="zrow"><p class="title-4 zrow-n">${opts.esc(l.label)}</p>${stacksSvg(l, true)}<p class="sr">${opts.esc(l.label)}: ${l.cells.map((c) => `${zoneLabel(c.zone)} ${c.medianReps === null ? "none" : fmt(c.medianReps) + (c.medianReps === 1 ? " rep" : " reps")}, Prilepin ${c.range[0]} to ${c.range[1]}`).join("; ")}</p></div>`).join("")}</div>` : "";
+  const stacksHtml = jl.length ? `<div class="zrows">${sharedLine && !same ? `<p class="body-5 zshared">${opts.esc(sharedLine)}</p>` : ""}<p class="caption-5">One disc = 2 reps per session (median). Hatched: Prilepin's range.</p>${jl.map((l) => `<div class="zrow"><p class="title-4 zrow-n">${opts.esc(l.label)}</p>${stacksSvg(l, true)}<p class="sr">${opts.esc(l.label)}: ${l.cells.map((c) => `${zoneLabel(c.zone)} ${c.medianReps === null ? "none" : fmt(c.medianReps) + (c.medianReps === 1 ? " rep" : " reps")}, Prilepin ${c.range[0]} to ${c.range[1]}`).join("; ")}</p></div>`).join("")}</div>` : "";
   const squatHtml = lifts.filter((_, i) => !JUDGED.includes(m.lifts[i].lift)).join("");
   const tab = (w: number) => `<a class="seg caption-4${w === weeks ? " on" : ""}" href="${opts.q(`view=zones&weeks=${w}`)}"${w === weeks ? ' aria-current="page"' : ""}>Last ${w} weeks</a>`;
   return `<div class="stack-32">

@@ -52,7 +52,6 @@ function setLink(s: SetRef, demo: boolean) {
 }
 
 // "Since your last visit": signed in, 12 week window only (other windows change the verdict on purpose).
-const winLabel = (w: number) => (w === 52 ? "1 year" : `${w} weeks`);
 // REDESIGN s4.1: the verdict as a huge headline naming the lift.
 function headlineFor(m: WeakLinkModel): string {
   if (m.thin) return m.bests.some((b) => (b.lift === "snatch" || b.lift === "cleanJerk") && b.recent) ? "Not enough lifts yet" : "Empty bar";
@@ -133,7 +132,7 @@ function demoSticker(m: WeakLinkModel): string {
   const st = demoBestSticker(m, Date.now());
   if (!st) return "";
   if (!store.get("oc_demo_burst")) burstSoon(() => store.set("oc_demo_burst", "1"));
-  return `<div class="stickers">${stickerHtml(st)}<p class="body-5 sticker-line">The sample lifter's new best, made this week. Yours appear when you beat a best in Hevy.</p></div>`;
+  return `<div class="stickers">${stickerHtml(st)}<p class="body-5 sticker-line">New best this week</p></div>`;
 }
 function demoCardSticker(m: WeakLinkModel): { big: string; small: string; ring: string } | undefined {
   const st = demoBestSticker(m, Date.now());
@@ -160,7 +159,7 @@ function sinceHtml(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
 // Board strip bodyweight (REDESIGN s4.1): sample 80.6 kg, signed in = the Sinclair bodyweight if one is set, else left out.
 function stripBw(demo: boolean): string {
   const bw = demo ? 80.6 : readPrefs().bw;
-  return bw ? `<span>Bodyweight <b>${kg(bw)} ${unit}</b></span>` : "";
+  return bw ? `<span><i class="lbl">Bodyweight </i><b>${kg(bw)} ${unit}</b></span>` : "";
 }
 function render(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
   const statusWord = { low: "Below range", in: "In range", high: "Above range", missing: "No data" } as const;
@@ -215,18 +214,16 @@ function render(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
       </tbody></table></details>` : "";
   main.innerHTML = `<div class="stack-32">
     <section class="board" aria-labelledby="h-weak">
-      <p class="strip"><span>Lifter <b>${demo ? "Sample" : esc(username || "You")}</b></span>${stripBw(demo)}<span>Window <b>${winLabel(m.windowWeeks)}</b></span></p>
+      <div class="strip"><p class="strip-who"><span><i class="lbl">Lifter </i><b>${demo ? "Sample" : esc(username || "You")}</b></span>${stripBw(demo)}</p>
+        <nav class="segs segs-strip" aria-label="Window">${WINDOWS.map((w) => `<a class="seg${w === m.windowWeeks ? " on" : ""}" href="${q(`view=weak&win=${w}`)}"${w === m.windowWeeks ? ' aria-current="page"' : ""}>${w === 52 ? 1 : w}<span aria-hidden="true">${w === 52 ? " yr" : " wk"}</span><span class="sr">${w === 52 ? " year" : " weeks"}, best made lifts in this window</span></a>`).join("")}</nav></div>
       <div class="board-hero">
         <div class="stack-12">
           <h1 id="h-weak" class="display-xl"><span class="sr">Weak link: </span>${esc(headlineFor(m))}</h1>
           <p class="body-3 verdict-line">${esc(m.verdict)}</p>
           ${sinceHtml(m, ws, demo)}
-          ${m.cleanOverCj ? `<p class="caption-5 note">${esc(cleanOverCjShort(m.cleanOverCj, kg, unit))}</p>` : ""}
         </div>
         ${boardBars(m)}
       </div>
-      <div class="board-foot"><p class="caption-5">Best made lift in the last ${winLabel(m.windowWeeks)}, compared with published coaching ranges.</p>
-        <nav class="segs" aria-label="Window">${WINDOWS.map((w) => `<a class="seg caption-4${w === m.windowWeeks ? " on" : ""}" href="${q(`view=weak&win=${w}`)}"${w === m.windowWeeks ? ' aria-current="page"' : ""}>${winLabel(w)}</a>`).join("")}</nav></div>
     </section>
     ${m.thin && !demo ? `<div class="stack-12 thinbox"><p class="body-6">Empty bar. Log a snatch or a clean &amp; jerk in Hevy and we'll load it. Or see every screen with sixteen weeks of synthetic training.</p>
       <div class="btnrow"><a class="btn button-sm btn-primary" href="/app/?demo=1">Try the sample lifter</a></div>
@@ -239,6 +236,7 @@ function render(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
       <h2 id="h-ratios" class="heading-6">Ratios</h2>
       <div class="hdr caption-3"><span>Hatched: coaching range. Collar: yours. Scale 50% to 100%.</span><span class="r">Yours</span><span class="r"></span></div>
       <div class="rows">${rows}</div>
+      ${m.cleanOverCj ? `<p class="caption-5 note">${esc(cleanOverCjShort(m.cleanOverCj, kg, unit))}</p>` : ""}
       <details class="more"><summary class="caption-4">How the ranges were set</summary><p class="caption-5">Ranges: Greg Everett, Catalyst Athletics ("a very loose guideline"); Bob Takano, Breaking Muscle (Soviet averages of elite lifters); front to back squat: Christian Bosse (a coach's range, high bar squat, shown for context only).${m.ratios.some((r) => r.estimated) ? " est.: no squat single in this window, so the 1 rep max is estimated from your best set of 2 to 5 reps (Epley)." : ""} <a href="/sources/">Sources</a></p></details>
     </section>`}
     ${evidence ? `<details class="more stack-8"${m.thin ? " open" : ""}>
@@ -391,7 +389,7 @@ async function boot() {
 const CARDS = [
   ["Find the lift holding your total back", "Oly Companion compares your snatch, clean & jerk and squats from your Hevy log with published coaching ratios, and says which lift is behind."],
   ["Read only, kept in your browser", "It reads your workouts to find your bests. It writes to Hevy only when you press Save to Hevy. Nothing is stored on our server and no AI model sees your data."],
-  ["Start with Weak link", "Weak link gives the verdict. Training load, Sinclair and Next session go deeper when you want them."],
+  ["Start with Weak link", "Weak link gives the verdict. Training load, Sinclair and Next session go deeper when you want them. When you beat a best in Hevy, a plate sticker appears."],
 ] as const;
 function welcome(opener?: HTMLElement) {
   let dlg = document.getElementById("welcome") as HTMLDialogElement | null;

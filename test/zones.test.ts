@@ -66,4 +66,10 @@ test("zones lift line: contiguous top zones read 'and up'; over zones carry thei
   const o = zonesLiftLine(lift([cell("<70", "in", 5), cell("70-80", "in", 9), cell("80-90", "in", 5), cell("90+", "over", 6)]));
   assert.equal(o.text, "More reps than Prilepin at 90% and up (6 reps a session).");
   assert.equal(o.heavyOver, true);
+  assert.equal(o.shared, undefined);
+  // QA 28 + polish 2: "most below 70%" (no "at"); shared clause + per-lift "Most short" parts.
+  const b = zonesLiftLine(lift([cell("<70", "under", 4), cell("70-80", "under", 10), cell("80-90", "under", 8), cell("90+", "under", 3)]));
+  assert.equal(b.text, "Fewer reps than Prilepin at 50% and up, most below 70% (4 reps vs 18 to 30).");
+  assert.equal(b.shared, "Fewer reps than Prilepin at 50% and up");
+  assert.equal(b.most, "Most short below 70% (4 reps vs 18 to 30).");
 });
