@@ -11,7 +11,7 @@ const DISPLAY = "'Big Shoulders Display', 'Arial Narrow', sans-serif", UI = "'Br
 const LO = 0.5, HI = 1.0;
 
 export interface CardFmt { w: (kg: number) => string; unit: string; day: (iso: string) => string; isLimiter: (i: number) => boolean; sample?: boolean;
-  headline?: string; lifter?: string; bar?: 20 | 15;
+  headline?: string; lifter?: string; bar?: 20 | 15; collars?: boolean;
   /** The latest earned plate sticker (REDESIGN s5: shown on the share card), stuck on the board's top right corner. */
   sticker?: { big: string; small: string; ring: string } }
 
@@ -61,7 +61,7 @@ export async function drawCard(m: WeakLinkModel, f: CardFmt): Promise<HTMLCanvas
   const lifts = (["snatch", "cleanJerk"] as const).map((k) => m.bests.find((b) => b.lift === k && b.recent)).filter(Boolean);
   for (const b of lifts) {
     const val = f.w(b!.recent!.weightKg);
-    const img = await svgImage(barbell(Number(val), { unit: f.unit === "lb" ? "lb" : "kg", bar: f.bar ?? 20 }), 600, 240);
+    const img = await svgImage(barbell(Number(val), { unit: f.unit === "lb" ? "lb" : "kg", bar: f.bar ?? 20, collars: f.collars ?? false }), 600, 240);
     ctx.textAlign = "right"; ctx.font = `800 110px ${DISPLAY}`; ctx.fillStyle = b!.lift === m.limiter ? C.redText : C.chalk;
     ctx.fillText(val, IX + 250, y + 150);
     ctx.font = `600 24px ${DISPLAY}`; ctx.fillStyle = C.steel;

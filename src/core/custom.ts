@@ -1,11 +1,11 @@
 // Custom exercise mapping. A lifter who logs "Squat Snatch (custom)" or "Comp C&J" can map it to a lift once.
-// The map (exercise template id -> lift) lives only in a first party cookie (oc_map) in their browser.
+// The map (exercise template id -> lift) lives only in local storage (oc_map) in their browser.
 import { LIFT_LABEL, liftOf, type LiftKey } from "./lifts.ts";
 import type { HevyWorkout } from "./types.ts";
 
-export const MAX_MAPPED = 24; // keeps the cookie well under 4 KB
+export const MAX_MAPPED = 24;
 
-/** Parse the cookie value; anything malformed or unknown is dropped, never thrown. */
+/** Parse the stored value; anything malformed or unknown is dropped, never thrown. */
 export function parseMap(raw: string | null | undefined): Record<string, LiftKey> {
   const out: Record<string, LiftKey> = {};
   if (!raw) return out;

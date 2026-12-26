@@ -53,76 +53,25 @@ export function zonesModel(workouts: HevyWorkout[], now: Date, weeks: 4 | 8 = 4,
   return { weeks, lifts, note };
 }
 
-/** Prilepin's figures come from the snatch and C&J only (Everett), so only these lifts are judged. */
+/** Prilepin's figures come from the snatch and C&J only (Everett), so only these lifts are drawn against them. */
 export const JUDGED: LiftKey[] = ["snatch", "cleanJerk", "clean"];
 const ZLABEL: Record<string, string> = { "<70": "below 70%", "70-80": "70 to 79%", "80-90": "80 to 89%", "90+": "90% and up" };
 export const zoneLabel = (k: string) => ZLABEL[k] ?? k;
 
-/** One plain sentence for the zones screen. */
+/** One plain sentence: how much of the Olympic lifting was heavy. It states what was done and never says what to do: Prilepin's ranges are
+ *  for a session spent in ONE zone, so a normal mixed session cannot be called short or long against them (review 2026-12-26, H6). */
 export function zonesVerdict(m: ZonesModel): string {
   const judged = m.lifts.filter((l) => JUDGED.includes(l.lift));
-  if (!judged.length) return m.note || `No snatch, clean & jerk or clean in the last ${m.weeks} weeks, so there is nothing to compare.`;
-  const over: string[] = [], heavyUnder: string[] = [];
-  for (const l of judged) {
-    const z90 = l.cells.find((c) => c.zone === "90+")!, z80 = l.cells.find((c) => c.zone === "80-90")!;
-    if (z90.status === "over" || z80.status === "over") over.push(l.label.toLowerCase());
-    if ((z90.status === "none" || z90.status === "under") && (z80.status === "none" || z80.status === "under")) heavyUnder.push(l.label.toLowerCase());
-  }
-  const list = (xs: string[]) => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
-  if (over.length) return `Heavy: your ${list(over)} sessions had more reps at 80% and up than Prilepin's lifters did per session.`;
-  if (heavyUnder.length === judged.length) return `Light: few reps at 80% and up in the last ${m.weeks} weeks. Fine for a base block, thin before a meet.`;
-  if (heavyUnder.length) return `Mixed: your ${list(heavyUnder)} had little work at 80% and up; the rest sits inside Prilepin's ranges.`;
-  return `Your heavy sessions sit inside Prilepin's ranges for every Olympic lift you logged.`;
+  const reps = (zs?: string[]) => judged.reduce((a, l) => a + l.cells.reduce((b, c) => b + (!zs || zs.includes(c.zone) ? c.totalReps : 0), 0), 0);
+  const all = reps(), heavy = reps(["80-90", "90+"]);
+  if (!all) return m.note || `No snatch, clean & jerk or clean in the last ${m.weeks} weeks, so there is nothing to show.`;
+  const names = judged.filter((l) => l.cells.some((c) => c.totalReps)).map((l) => l.label.toLowerCase());
+  const list = names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+  return `In the last ${m.weeks} weeks, ${heavy} of your ${all} ${list} working reps (${Math.round((heavy / all) * 100)}%) were at 80% of your best or more.`;
 }
 
-/** One plain line of what to do, under the verdict (UX.md). Ranges are Prilepin's, quoted from the model cells. Empty when
- *  there is nothing judged. Same branch order as zonesVerdict so the two lines never disagree. */
-export function zonesAction(m: ZonesModel): string {
-  const judged = m.lifts.filter((l) => JUDGED.includes(l.lift));
-  if (!judged.length) return "";
-  const r = (l: ZoneLift, z: string) => l.cells.find((c) => c.zone === z)!.range;
-  const [a90, b90] = r(judged[0], "90+"), [a80, b80] = r(judged[0], "80-90");
-  const over: string[] = [], heavyUnder: string[] = [];
-  for (const l of judged) {
-    const z90 = l.cells.find((c) => c.zone === "90+")!, z80 = l.cells.find((c) => c.zone === "80-90")!;
-    if (z90.status === "over" || z80.status === "over") over.push(l.label.toLowerCase());
-    if ((z90.status === "none" || z90.status === "under") && (z80.status === "none" || z80.status === "under")) heavyUnder.push(l.label.toLowerCase());
-  }
-  const list = (xs: string[]) => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
-  if (over.length) return `To ease off: keep a session to about ${b80} reps at 80 to 89% or ${b90} at 90% and up.`;
-  if (heavyUnder.length === judged.length) return `For a heavy block: add 1 to 2 sessions a week with singles or doubles at 90% and up (Prilepin: ${a90} to ${b90} reps a session).`;
-  if (heavyUnder.length) return `For the ${list(heavyUnder)}: add one session a week at 80% and up (Prilepin: ${a80} to ${b80} reps a session at 80 to 89%).`;
-  return "Keep it as it is; nothing here asks for a change.";
-}
-
-/** One short line per judged lift for the collapsed Training load view (UX.md: about 8 numbers visible by default).
- *  Names only the zones outside Prilepin's range, with the median reps there; "within" otherwise. */
-export function zonesLiftLine(l: ZoneLift): { text: string; heavyOver: boolean; shared?: string; most?: string } {
-  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-  const reps = (n: number) => `${fmt(n)} rep${n === 1 ? "" : "s"}`;
-  const reached = l.cells.filter((c) => c.status !== "none");
-  if (!reached.length) return { text: "No working sets at 50% and up in this period.", heavyOver: false };
-  const heavyOver = l.cells.some((c) => c.status === "over" && (c.zone === "90+" || c.zone === "80-90"));
-  // Heaviest zone first (the one the verdict talks about); zones grouped by status so the line stays short. Rep counts only
-  // where the lifter did MORE than Prilepin, the one case that asks for a change in load.
-  const list = (xs: string[]) => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
-  const cells = [...l.cells].reverse();
-  const over = cells.filter((c) => c.status === "over").map((c) => `${zoneLabel(c.zone)} (${reps(c.medianReps!)} a session)`);
-  const underCells = cells.filter((c) => c.status === "under");
-  // Under in every zone from some point to the top (e.g. 70 to 79%, 80 to 89% and 90% and up) reads as "at 70% and up".
-  const top = underCells.length > 1 && underCells.every((c, i) => c.zone === cells[i].zone);
-  const FROM: Record<string, string> = { "<70": "50%", "70-80": "70%", "80-90": "80%", "90+": "90%" };
-  const under = top ? `${FROM[underCells[underCells.length - 1].zone]} and up` : list(underCells.map((c) => zoneLabel(c.zone)));
-  // QA 22: name the zone that is furthest short (relative to Prilepin's floor) so each lift's line carries its own numbers.
-  const worst = underCells.reduce<ZoneCell | null>((w, c) => (c.medianReps === null ? w : !w || (c.range[0] - c.medianReps) / c.range[0] > (w.range[0] - (w.medianReps as number)) / w.range[0] ? c : w), null);
-  // QA 28: "most below 70%", not "most at below 70%".
-  const mostZ = worst ? `${worst.zone === "<70" ? "" : "at "}${zoneLabel(worst.zone)} (${reps(worst.medianReps as number)} vs ${worst.range[0]} to ${worst.range[1]})` : "";
-  const most = worst && underCells.length > 1 ? `, most ${mostZ}` : "";
-  const off = [over.length ? `more reps than Prilepin at ${list(over)}` : "", underCells.length ? `fewer reps than Prilepin at ${under}${most}` : ""].filter(Boolean);
-  const heavyNone = l.cells.filter((c) => (c.zone === "90+" || c.zone === "80-90") && c.status === "none").length === 2;
-  if (!off.length) return { text: heavyNone ? "Within Prilepin where you trained; nothing at 80% and up." : "Within Prilepin in every zone you reached.", heavyOver };
-  const s = off.join("; ");
-  // Polish 2: when every lift shares the same "fewer reps" clause, the screen says it once and keeps only "most short at ..." per lift.
-  const parts = !over.length && underCells.length ? { shared: `Fewer reps than Prilepin at ${under}`, most: most ? `Most short ${mostZ}.` : "" } : {};
-  return { text: s[0].toUpperCase() + s.slice(1) + ".", heavyOver, ...parts };
+/** The Olympic lift with the most reps in the period: the one the screen draws. */
+export function mainLift(m: ZonesModel): ZoneLift | null {
+  const n = (l: ZoneLift) => l.cells.reduce((a, c) => a + c.totalReps, 0);
+  return m.lifts.filter((l) => JUDGED.includes(l.lift) && n(l)).reduce<ZoneLift | null>((a, l) => (!a || n(l) > n(a) ? l : a), null);
 }

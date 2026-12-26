@@ -14,12 +14,13 @@ export const RATIOS: RatioDef[] = [
   // Everett: "the back squat be about 125-135% of the clean" -> clean / back squat 1/1.35 .. 1/1.25
   { id: "cl_bs", num: "clean", den: "backSquat", lo: 1 / 1.35, hi: 1 / 1.25, label: "Clean / back squat", source: "everett",
     lowMeans: "clean", highMeans: "backSquat" },
+  // Both Takano checks are context only: an average of elite lifters is not a ceiling, so passing it is not a weak link.
   // Takano: Soviet late 1970s data, best lifters' back squat averaged 131% of their C&J -> C&J / back squat <= 1/1.31
   { id: "cj_bs", num: "cleanJerk", den: "backSquat", lo: 0, hi: 1 / 1.31, label: "Clean & jerk / back squat", source: "takano",
-    lowMeans: "cleanJerk", highMeans: "backSquat" },
+    lowMeans: "cleanJerk", highMeans: "backSquat", context: true },
   // Takano: front squat intensities "calculated at 105% of the clean and jerk" (he prefers higher) -> C&J / front squat <= 1/1.05
   { id: "cj_fs", num: "cleanJerk", den: "frontSquat", lo: 0, hi: 1 / 1.05, label: "Clean & jerk / front squat", source: "takano",
-    lowMeans: "cleanJerk", highMeans: "frontSquat" },
+    lowMeans: "cleanJerk", highMeans: "frontSquat", context: true },
   // Christian Bosse (coach): "The Back Squat to Front Squat ratio is somewhere between 80% – 90%" (high bar back squat,
   // same reps); Invictus (Nugent): "Front squat should be about 80% of your back squat." Context only.
   { id: "fs_bs", num: "frontSquat", den: "backSquat", lo: 0.80, hi: 0.90, label: "Front squat / back squat", source: "bosse",

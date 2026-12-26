@@ -49,6 +49,9 @@ export function buildSession(t: SessionTemplate, bestsKg: Partial<Record<LiftKey
   return { template: t, items, missing };
 }
 
+/** Caption when the "best" that loads are taken from was a set of several reps (Olympic lifts are never turned into an estimated max). */
+export const baseNote = (reps: number): string => (reps > 1 ? ` (from a set of ${reps}, so these loads are probably light)` : "");
+
 export interface SetGroup { first: number; count: number; set: PlannedSet }
 /** Collapse consecutive identical sets (same %, reps, load) into one row, e.g. "90% 76 x 1, 2 sets". */
 export function groupSets(sets: PlannedSet[]): SetGroup[] {
@@ -71,6 +74,16 @@ export function templateIdsFromHistory(workouts: HevyWorkout[], custom: Record<s
   return out;
 }
 
+/** Hevy's own exercise list fills in lifts the user has never logged. Custom exercises are skipped; the shortest title is the plain lift. */
+export function templateIdsFromCatalog(list: Array<{ id: string; title: string; is_custom?: boolean }>): Partial<Record<LiftKey, string>> {
+  const best: Partial<Record<LiftKey, { id: string; title: string }>> = {};
+  for (const t of list) {
+    const l = t.is_custom ? null : liftOf(t.title);
+    if (l && t.id && (!best[l] || t.title.length < best[l]!.title.length)) best[l] = t;
+  }
+  return Object.fromEntries(Object.entries(best).map(([k, t]) => [k, t!.id]));
+}
+
 export function routinePayload(plan: Plan, ids: Partial<Record<LiftKey, string>>, title?: string) {
   const exercises = plan.items.filter((i) => ids[i.lift]).map((i) => ({
     exercise_template_id: ids[i.lift]!, superset_id: null, rest_seconds: i.rest,
@@ -82,10 +95,12 @@ export function routinePayload(plan: Plan, ids: Partial<Record<LiftKey, string>>
 }
 
 /** Hevy answers 403 {error:"routine-limit-exceeded"} when a free account already has 4 routines. */
+export const UNSURE = "We could not confirm the save. Check your routines in Hevy before saving again: this one may already be there.";
 export function saveErrorMessage(status: number, body: { error?: string } | null): string {
   if (status === 403 && body?.error === "routine-limit-exceeded")
     return "Hevy free accounts hold up to 4 routines, and yours are all in use. Delete one in Hevy, then save again. Nothing was changed.";
   if (status === 429) return "Hevy is busy right now. Wait a minute and save again. Nothing was changed.";
   if (status === 401) return "Your Hevy sign in has expired. Connect again, then save. Nothing was changed.";
+  if (status >= 500) return UNSURE; // Hevy may have stored the routine before the answer was lost
   return `Hevy did not accept the routine (error ${status}). Nothing was changed.`;
 }

@@ -1,11 +1,12 @@
 // Screen 1 (weak link) + demo mode. Vanilla DOM; all numbers come from core models.
-import { weakLinkModel, summaryText, cleanOverCjShort, type WeakLinkModel } from "../core/weaklink.ts";
+import { weakLinkModel, noOly, cleanFromSquat, summaryText, cleanOverCjShort, type WeakLinkModel } from "../core/weaklink.ts";
 import { sampleWorkouts, SAMPLE_LABEL } from "../demo/sampleLifter.ts";
-import { loadHistory, fetchBodyweights, session, getJson, HevyError } from "../client/hevy.ts";
+import { loadHistory, fetchBodyweights, session, getJson, HevyError, disconnect } from "../client/hevy.ts";
 import { fromKg } from "../core/plates.ts";
 import { zonesHtml } from "./zones.ts";
 import { mountSinclair, readPrefs } from "./sinclair.ts";
 import { mountSession } from "./session.ts";
+import { getLocal, setLocal, moveOldCookies, dropOldCookies } from "./local.ts";
 import { drawCard, saveCard } from "./card.ts";
 import { rollNumbers } from "./flow.ts";
 import { barbell } from "./barbell.ts";
@@ -18,20 +19,29 @@ import type { HevyWorkout, SetRef } from "../core/types.ts";
 import { snapshot, parseSnapshot, sinceText } from "../core/since.ts";
 import { tabPrints, parsePrints, tabDot } from "../core/tabdot.ts";
 
-// Custom exercise map (template id -> lift): first party cookie oc_map, this browser only.
-const readMap = () => {
-  const raw = document.cookie.split("; ").find((c) => c.startsWith("oc_map="));
-  try { return parseMap(raw ? decodeURIComponent(raw.slice(7)) : null); } catch { return {}; }
-};
-const writeMap = (m: Record<string, LiftKey>) => {
-  document.cookie = `oc_map=${encodeURIComponent(JSON.stringify(m))}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
-};
+// Custom exercise map (template id -> lift): local storage oc_map, this browser only.
+moveOldCookies();
+const readMap = () => parseMap(getLocal("oc_map"));
+const writeMap = (m: Record<string, LiftKey>) => setLocal("oc_map", JSON.stringify(m));
 let rawWs: HevyWorkout[] = [];
 let username = "";
 // localStorage helpers (per-browser conveniences only; every read/write may throw in private modes).
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 
+// Data that came from Hevy: the tab's workout copy and the per-user summaries. Cleared whenever the connection has ended (Disconnect,
+// expired, or access removed in Hevy). `all` (Disconnect) also removes every setting, the typed bodyweight and the exercise map.
+const BYE = "oc_bye";
+function wipe(all: boolean) {
+  try { sessionStorage.clear(); } catch { /* storage blocked */ }
+  try {
+    const own = ["oc_last_seen:", "oc_tabs:", "oc_stickers:", "oc_sinclair_high:"];
+    Object.keys(localStorage).filter((k) => all ? k.startsWith("oc_") : own.some((o) => k.startsWith(o))).forEach((k) => localStorage.removeItem(k));
+    // Tells other open tabs (storage event) to drop their copy too, and why.
+    localStorage.setItem(BYE, all ? "disconnected" : "expired"); localStorage.removeItem(BYE);
+  } catch { /* storage blocked */ }
+  if (all) dropOldCookies();
+}
 const main = document.getElementById("main")!;
 const who = document.getElementById("who")!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -64,15 +74,17 @@ function headlineFor(m: WeakLinkModel): string {
     default: return "Nothing lagging";
   }
 }
+// Competition collars weigh 2.5 kg each; most gyms use light clips, so they are counted only when the lifter says so (Next session, bar settings).
+const collarPref = (): boolean => { try { return localStorage.getItem("oc_collars") === "1"; } catch { return false; } };
 const barPref = (): 20 | 15 => { try { return localStorage.getItem("oc_bar") === "15" ? 15 : 20; } catch { return 20; } };
 // Two loaded bars: best snatch and best clean & jerk in the window, scoreboard numbers beside them.
 function boardBars(m: WeakLinkModel): string {
   const lifts = (["snatch", "cleanJerk"] as LiftKey[]).map((k) => m.bests.find((b) => b.lift === k && b.recent)).filter(Boolean);
-  if (!lifts.length) return `<div class="bars">${barbell(unit === "lb" ? 45 : 20, { unit, bar: barPref(), animate: true })}</div>`;
+  if (!lifts.length) return `<div class="bars">${barbell(unit === "lb" ? 45 : 20, { unit, bar: barPref(), collars: collarPref(), animate: true })}</div>`;
   return `<div class="bars">${lifts.map((b) => {
     const v = Math.round(fromKg(b!.recent!.weightKg, unit) * 10) / 10;
     const lim = b!.lift === m.limiter;
-    return `<div class="lift${lim ? " lagging" : ""}"><p class="lift-n"><span class="score" data-flow="${kg(b!.recent!.weightKg)}" data-flow-id="${b!.lift}">${kg(b!.recent!.weightKg)}</span><small>${unit}</small><span class="lift-t">${b!.lift === "snatch" ? "Snatch" : "Clean & jerk"}</span></p>${barbell(v, { unit, bar: barPref(), animate: true })}</div>`;
+    return `<div class="lift${lim ? " lagging" : ""}"><p class="lift-n"><span class="score" data-flow="${kg(b!.recent!.weightKg)}" data-flow-id="${b!.lift}">${kg(b!.recent!.weightKg)}</span><small>${unit}</small><span class="lift-t">${b!.lift === "snatch" ? "Snatch" : "Clean & jerk"}</span></p>${barbell(v, { unit, bar: barPref(), collars: collarPref(), animate: true })}</div>`;
   }).join("")}</div>`;
 }
 const sinceKey = () => "oc_last_seen:" + username;
@@ -131,8 +143,8 @@ function sinclairAward() {
 function demoSticker(m: WeakLinkModel): string {
   const st = demoBestSticker(m, Date.now());
   if (!st) return "";
-  if (!store.get("oc_demo_burst")) burstSoon(() => store.set("oc_demo_burst", "1"));
-  return `<div class="stickers">${stickerHtml(st)}<p class="body-5 sticker-line">New best this week</p></div>`;
+  if (!guest && !store.get("oc_demo_burst")) burstSoon(() => store.set("oc_demo_burst", "1"));
+  return `<div class="stickers">${stickerHtml(st)}<p class="body-5 sticker-line">${guest ? "Sample: new best this week" : "New best this week"}</p></div>`;
 }
 function demoCardSticker(m: WeakLinkModel): { big: string; small: string; ring: string } | undefined {
   const st = demoBestSticker(m, Date.now());
@@ -176,7 +188,7 @@ function render(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
       <div><p class="body-6 label-in">${esc(r.def.label)}</p>
         <div class="track" aria-hidden="true"><div class="band" style="${band}"></div>${fill}</div></div>
       <p class="r rv${out ? " bad" : ""}">${r.value === null ? "–" : pct(r.value)}</p>
-      <p class="caption-5 r status">${r.def.lo === 0 && r.status === "in" ? "Not limiting" : statusWord[r.status]}${r.estimated ? ", est." : ""}<span class="sr">; range ${r.def.lo ? pct(r.def.lo) + " to " : "up to "}${pct(r.def.hi)}</span></p>
+      <p class="caption-5 r status">${r.def.context && r.value !== null ? "Context only" : statusWord[r.status]}${r.estimated ? ", est." : ""}<span class="sr">; range ${r.def.lo ? pct(r.def.lo) + " to " : "up to "}${pct(r.def.hi)}</span></p>
     </div>`;
   });
   const shown = rowHtml.filter((_, i) => key(i)), rest = rowHtml.filter((_, i) => !key(i));
@@ -196,7 +208,7 @@ function render(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
       : `<span class="num${same(s, b.recent!) ? " best" : ""}">${kg(s.weightKg)}</span>`).join("");
     const mr = b.makeRate ? `${b.makeRate.made} of ${b.makeRate.made + b.makeRate.missed}` : "";
     return `<tr><td class="body-5 ev-lift">${esc(b.label)}</td><td class="r body-6 ev-best">${setLink(b.recent!, demo)}<span class="ph caption-5"> ${unit}</span></td>
-      <td class="caption-5 ev-date">${day(b.recent!.date)}</td><td class="body-6 ev-att"><div class="attempts">${oly ? (att || '<span class="caption-5">none in this window</span>') : `<span class="caption-5">best set ${kg(b.recent!.weightKg)} x ${b.recent!.reps}</span>`}</div></td>
+      <td class="caption-5 ev-date">${day(b.recent!.date)}</td><td class="body-6 ev-att"><div class="attempts">${oly && b.recent!.reps === 1 ? (att || '<span class="caption-5">none in this window</span>') : `<span class="caption-5">best set ${kg(b.recent!.weightKg)} x ${b.recent!.reps}</span>`}</div></td>
       <td class="r body-6 ev-made">${mr ? `<span class="ph caption-5">made </span><span class="num">${mr}</span>` : ""}</td></tr>`;
   }).join("");
 
@@ -207,7 +219,7 @@ function render(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
   const nMapped = unknown.filter((u) => u.mapped).length;
   const mapping = unknown.length ? `<details class="stack-8 mapbox"${nMapped ? " open" : ""}>
       <summary class="body-5 sum">Other exercises in your log <span class="caption-5">${nMapped ? `${nMapped} mapped` : `${unknown.length} not counted`}</span></summary>
-      <p class="caption-5">Exercises with a load that this page does not count (bench press and the like are fine to leave). If one is really a snatch, clean, jerk, squat or pull under your own name, say which. Kept in a cookie in this browser only.</p>
+      <p class="caption-5">Exercises with a load that this page does not count (bench press and the like are fine to leave). If one is really a snatch, clean, jerk, squat or pull under your own name, say which. Kept in this browser only.</p>
       <table class="map"><thead><tr class="caption-3"><th>Exercise in Hevy</th><th class="r">Sets</th><th>Counts as</th></tr></thead><tbody>
       ${unknown.map((u) => `<tr><td class="body-6">${esc(u.title)}</td><td class="r body-6 num">${u.sets}</td>
         <td><select class="caption-4" data-map="${esc(u.id)}" aria-label="${esc(u.title)} counts as">${opts(u.mapped)}</select></td></tr>`).join("")}
@@ -237,7 +249,7 @@ function render(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
       <div class="hdr caption-3"><span>Hatched: coaching range. Collar: yours. Scale 50% to 100%.</span><span class="r">Yours</span><span class="r"></span></div>
       <div class="rows">${rows}</div>
       ${m.cleanOverCj ? `<p class="caption-5 note">${esc(cleanOverCjShort(m.cleanOverCj, kg, unit))}</p>` : ""}
-      <details class="more"><summary class="caption-4">How the ranges were set</summary><p class="caption-5">Ranges: Greg Everett, Catalyst Athletics ("a very loose guideline"); Bob Takano, Breaking Muscle (Soviet averages of elite lifters); front to back squat: Christian Bosse (a coach's range, high bar squat, shown for context only).${m.ratios.some((r) => r.estimated) ? " est.: no squat single in this window, so the 1 rep max is estimated from your best set of 2 to 5 reps (Epley)." : ""} <a href="/sources/">Sources</a></p></details>
+      <details class="more"><summary class="caption-4">How the ranges were set</summary><p class="caption-5">Ranges: Greg Everett, Catalyst Athletics ("a very loose guideline"); Bob Takano, Breaking Muscle (Soviet averages of elite lifters, shown for context only); front to back squat: Christian Bosse (a coach's range, high bar squat, shown for context only).${m.ratios.some((r) => r.estimated) ? " est.: no squat single in this window, so the 1 rep max is estimated from your best set of 2 to 5 reps (Epley)." : ""} <a href="/sources/">Sources</a></p></details>
     </section>`}
     ${evidence ? `<details class="more stack-8"${m.thin ? " open" : ""}>
       <summary class="body-5 sum" id="h-ev">See the lifts behind this <span class="caption-5">${m.bests.filter((b) => b.recent).slice(0, 6).length} lifts, ${m.windowWeeks === 52 ? "1 year" : m.windowWeeks + " weeks"}</span></summary>
@@ -266,7 +278,7 @@ function render(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
     const msg = document.getElementById("copymsg")!;
     sc.disabled = true;
     try {
-      const how = await saveCard(await drawCard(m, { w: kg, unit, day, isLimiter: isLim, sample: demo, headline: headlineFor(m), lifter: demo ? "Sample" : username, bar: barPref(), sticker: demo ? demoCardSticker(m) : latestSticker() }), `weak-link-${new Date().toISOString().slice(0, 10)}.png`);
+      const how = await saveCard(await drawCard(m, { w: kg, unit, day, isLimiter: isLim, sample: demo, headline: headlineFor(m), lifter: demo ? "Sample" : username, bar: barPref(), collars: collarPref(), sticker: demo ? demoCardSticker(m) : latestSticker() }), `weak-link-${new Date().toISOString().slice(0, 10)}.png`);
       msg.textContent = how === "shared" ? "Shared." : how === "downloaded" ? "Image saved. Made in this browser; nothing was uploaded." : "";
     } catch { msg.textContent = "This browser could not make the image. Copy as text works instead."; }
     finally { sc.disabled = false; }
@@ -283,7 +295,7 @@ const VIEWS = [["weak", "Weak link"], ["zones", "Training load"], ["sinclair", "
 /** Link to another view, keeping demo mode. */
 // Links keep the demo flag and the chosen windows (weak link ?win=, zones ?weeks=) across tabs unless the link sets them.
 const q = (extra: string) => {
-  const keep = ["win", "weeks"].filter((k) => params.has(k) && !new RegExp(`(^|&)${k}=`).test(extra))
+  const keep = ["win", "weeks", "own"].filter((k) => params.has(k) && !new RegExp(`(^|&)${k}=`).test(extra))
     .map((k) => `&${k}=${encodeURIComponent(params.get(k)!)}`).join("");
   return "/app/?" + (params.has("demo") ? "demo=1&" : "") + extra + keep;
 };
@@ -300,7 +312,17 @@ function tabDotFor(ws: HevyWorkout[], view: string, demo: boolean): string | nul
   store.set(key, JSON.stringify(next));
   return dot;
 }
-function show(ws: HevyWorkout[], demo: boolean) {
+let guest = false; // signed in, no Olympic lifts: the sample lifter is shown in place
+function guestNote(mine: HevyWorkout[]): string {
+  // The full note is on Weak link only; the other tabs keep the one line label.
+  const weak = !["zones", "sinclair", "session"].includes(params.get("view") ?? store.get("oc_view") ?? "weak");
+  const c = weak ? cleanFromSquat(mine, new Date()) : null;
+  const r = (n: number) => String(Math.round(fromKg(n, unit)));
+  return `<section class="stack-8 guest" aria-label="About this page"><p class="body-5"><b>${mine.length ? "Your Hevy log has no Olympic lifts yet" : "Your Hevy log is empty"}, so this is the sample lifter (synthetic data, not yours).</b>${weak ? " Log a snatch or a clean &amp; jerk in Hevy and these screens fill with your own numbers." : ""}</p>
+    ${c ? `<p class="body-5" id="squatline">From your own log: a back squat of ${c.estimated ? "about " : ""}${r(c.squatKg)} ${unit}${c.estimated ? " (estimated 1 rep max)" : ""} usually goes with a clean of about ${r(c.loKg)} to ${r(c.hiKg)} ${unit} in trained lifters. That is a loose estimate, not a weight to try on day one. <a href="/sources/">Source</a></p>` : ""}
+    ${mine.length && weak ? `<p class="caption-5"><a href="${q("view=weak&own=1")}">See my own log instead</a>, for example if your lifts have their own names.</p>` : ""}</section>`;
+}
+function show(ws: HevyWorkout[], demo: boolean, banner = "") {
   // Returning users (UX.md): last tab and windows are remembered in localStorage (oc_ prefix); a URL value wins.
   const v = params.get("view") ?? store.get("oc_view");
   const view = v === "zones" || v === "sinclair" || v === "session" ? v : "weak";
@@ -308,11 +330,10 @@ function show(ws: HevyWorkout[], demo: boolean) {
   let dot: string | null = null;
   try { dot = tabDotFor(ws, view, demo); } catch { /* a dot is never worth breaking the page */ }
   nav(view, dot);
-  const banner = "";
-  if (demo && !document.getElementById("demobar")) document.querySelector(".tabs-bar")?.insertAdjacentHTML("afterend",
-    `<div id="demobar" class="demobar"><div class="demobar-in"><span class="caption-4">${SAMPLE_LABEL} · not your data</span><a class="caption-4" href="/auth/start">Use my Hevy data</a></div></div>`);
+  if (demo && !guest && !document.getElementById("demobar")) document.querySelector(".tabs-bar")?.insertAdjacentHTML("afterend",
+    `<div id="demobar" class="demobar" role="region" aria-label="Sample data"><div class="demobar-in"><span class="caption-4">${SAMPLE_LABEL} · not your data</span><a class="caption-4" href="/auth/start">Use my Hevy data</a></div></div>`);
   if (view === "session") {
-    mountSession(main, banner, ws, { demo, unit, esc });
+    mountSession(main, banner, ws, { demo, connected: guest, unit, esc });
     document.title = "Next session · Oly Companion for Hevy";
   } else if (view === "sinclair") {
     mountSinclair(main, banner, ws, { demo, kg, unit, esc, loadBodyweights: () => fetchBodyweights(fetch.bind(window)), award: demo || !username ? undefined : sinclairAward() });
@@ -344,22 +365,31 @@ async function boot() {
     show(ws, true);
     return;
   }
-  const s = await session(fetch.bind(window)).catch(() => ({ connected: false }));
+  // A failed check (offline, server error) is not the end of the connection, so nothing is cleared for it.
+  const s = await session(fetch.bind(window)).catch(() => ({ connected: false, reason: "hevy_unavailable" }));
   if (!s.connected) {
     const r = (s as { reason?: string }).reason;
+    if (r !== "hevy_unavailable") wipe(false);
     location.href = "/?connect=" + (r === "expired" ? "expired" : r === "hevy_unavailable" ? "unavailable" : "signin");
     return;
   }
+  // Back can bring this page back from memory after Disconnect, with the old numbers on it. Hide it and ask the server again.
+  addEventListener("pageshow", (e) => { if (e.persisted) { document.documentElement.style.display = "none"; location.reload(); } });
+  addEventListener("storage", (e) => { if (e.key === BYE && e.newValue) { try { sessionStorage.clear(); } catch { /* storage blocked */ } location.href = e.newValue === "disconnected" ? "/?connect=disconnected" : "/?connect=expired"; } });
   who.textContent = (s as any).username ?? "";
   username = (s as any).username ?? "";
   const disc = document.getElementById("disc") as HTMLButtonElement | null;
   if (disc) {
     disc.hidden = false;
     disc.onclick = async () => {
-      await fetch("/auth/disconnect", { method: "POST" }).catch(() => null);
-      try { sessionStorage.clear(); } catch { /* storage blocked */ }
-      // The per-user summaries (since-last-visit snapshot, tab fingerprints) hold best weights: Disconnect removes them too.
-      try { Object.keys(localStorage).filter((k) => k.startsWith("oc_last_seen:") || k.startsWith("oc_tabs:") || k.startsWith("oc_stickers:") || k.startsWith("oc_sinclair_high:")).forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
+      disc.disabled = true;
+      if (!(await disconnect(fetch.bind(window)))) {
+        disc.disabled = false;
+        document.getElementById("discerr")?.remove();
+        main.insertAdjacentHTML("afterbegin", `<p id="discerr" class="body-6 err" role="alert">Disconnect did not work, so you are still connected. Check your connection and try again.</p>`);
+        return;
+      }
+      wipe(true);
       location.href = "/?connect=disconnected";
     };
   }
@@ -374,21 +404,24 @@ async function boot() {
       main.setAttribute("aria-busy", "true");
       main.querySelector(".skel")?.setAttribute("style", `width:${Math.round((p.done / p.total) * 100)}%`);
       const msg = document.getElementById("loadmsg");
-      if (msg && p.total > 1) { msg.hidden = false; msg.textContent = `Reading your Hevy log: ${p.done} of ${p.total} pages. Only the first visit reads it all.`; }
+      if (msg && p.total > 1) { msg.hidden = false; msg.textContent = `Reading your Hevy log: ${p.done} of ${p.total} pages. Later screens in this tab only read what changed.`; }
     });
     main.removeAttribute("aria-busy");
-    if (!ws.length) return empty("Your Hevy log has no workouts yet.");
     rawWs = ws;
-    show(applyMap(ws, readMap()), false);
+    const mine = applyMap(ws, readMap());
+    // No Olympic lifts anywhere in the log: show the sample screens in place, labelled, instead of four near empty tabs.
+    if (noOly(mine) && !params.has("own")) { guest = true; return show(sampleWorkouts(new Date()), true, guestNote(mine)); }
+    if (!ws.length) return empty("Your Hevy log has no workouts yet.");
+    show(mine, false);
   } catch (e) {
-    if (e instanceof HevyError && (e.kind === "expired" || e.kind === "signed_out")) { location.href = "/?connect=expired"; return; }
+    if (e instanceof HevyError && (e.kind === "expired" || e.kind === "signed_out")) { wipe(false); location.href = "/?connect=expired"; return; }
     empty(e instanceof Error ? e.message : "Something went wrong while reading Hevy.");
   }
 }
 // One-time welcome (UX.md): native <dialog>, shown once; any close sets oc_seen_welcome. "How it works" reopens it.
 const CARDS = [
   ["Find the lift holding your total back", "Oly Companion compares your snatch, clean & jerk and squats from your Hevy log with published coaching ratios, and says which lift is behind."],
-  ["Read only, kept in your browser", "It reads your workouts to find your bests. It writes to Hevy only when you press Save to Hevy. Nothing is stored on our server and no AI model sees your data."],
+  ["Nothing changes in Hevy unless you save", "It reads your workouts to find your bests. It writes to Hevy only when you press Save to Hevy. Nothing is stored on our server and no AI model sees your data."],
   ["Start with Weak link", "Weak link gives the verdict. Training load, Sinclair and Next session go deeper when you want them. When you beat a best in Hevy, a plate sticker appears."],
 ] as const;
 function welcome(opener?: HTMLElement) {
@@ -409,7 +442,7 @@ function welcome(opener?: HTMLElement) {
     d.querySelector("#wl-t")!.textContent = CARDS[i][0];
     d.querySelector("#wl-p")!.textContent = CARDS[i][1];
     // REDESIGN s4.6: the bar gains plates card by card - empty bar, two plates, fully loaded with collars.
-    d.querySelector("#wl-bar")!.innerHTML = [barbell(20, { collars: false }), barbell(60, { collars: false, animate: true }), barbell(82, { animate: true })][i];
+    d.querySelector("#wl-bar")!.innerHTML = [barbell(20, { collars: false }), barbell(60, { collars: false, animate: true }), barbell(82, { collars: false, animate: true })][i];
     const last = i === CARDS.length - 1;
     d.querySelector("#wl-b")!.innerHTML = last
       ? `<button type="button" class="btn button-sm btn-primary" data-wl="close">Load my bar</button>${params.has("demo") ? "" : `<a class="btn button-sm" href="/app/?demo=1">Try the sample lifter</a>`}`
@@ -428,4 +461,4 @@ function helpButton() {
   b.onclick = () => welcome(b);
 }
 helpButton();
-boot().then(() => { if (!store.get("oc_seen_welcome") && document.getElementById("tabs")?.children.length) welcome(); });
+boot().then(() => { if (!guest && !store.get("oc_seen_welcome") && document.getElementById("tabs")?.children.length) welcome(); });

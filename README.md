@@ -18,7 +18,7 @@ Sample data mode (`/app/?demo=1`): a deterministic synthetic lifter, always labe
 ## Layout
 - src/worker.ts - Cloudflare Worker: Hevy OAuth (code flow, state), AES-GCM encrypted HttpOnly cookie session, a narrow
   allowlisted proxy to api.hevyapp.com, static assets.
-- src/core/ - pure maths, no I/O: lifts (title matching), custom (cookie map of custom exercises), bests (+ make rate),
+- src/core/ - pure maths, no I/O: lifts (title matching), custom (map of custom exercises, kept in local storage), bests (+ make rate),
   ratios (sourced ranges), zones + zonesModel (Prilepin), sinclair + sinclairModel, plates, weaklink, session.
 - src/client/hevy.ts - browser data layer: /auth/session first (the only place tokens refresh), then paged fetch with
   limited concurrency and 429 backoff. Workouts stay in the browser.

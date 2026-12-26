@@ -61,18 +61,15 @@ function cookies(req: Request): Record<string, string> {
 const setCookie = (name: string, value: string, maxAge: number) =>
   `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers } });
 
 // Exactly what the screens need. Anything else is refused.
 const ALLOW: Array<[string, RegExp]> = [
   ["GET", /^\/v1\/user\/info$/],
   ["GET", /^\/v1\/workouts$/],
-  ["GET", /^\/v1\/workouts\/count$/],
   ["GET", /^\/v1\/workouts\/events$/],
   ["GET", /^\/v1\/exercise_templates$/],
-  ["GET", /^\/v1\/exercise_templates\/[A-Za-z0-9-]{1,64}$/],
   ["GET", /^\/v1\/body_measurements$/],
-  ["GET", /^\/v1\/routines$/],
   ["POST", /^\/v1\/routines$/],
 ];
 export const allowed = (method: string, path: string) => ALLOW.some(([m, re]) => m === method && re.test(path));
@@ -146,6 +143,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   }
 
   if (p === "/auth/disconnect" && req.method === "POST") {
+    if (req.headers.get("x-oc") !== "1") return json({ error: "csrf" }, 403); // another site cannot sign the user out
     // Hevy documents no revocation endpoint; the user can also remove the app in Hevy (Profile > Apps and AI plugins).
     return json({ connected: false }, 200, { "set-cookie": setCookie(SESSION, "", 0) });
   }
@@ -157,15 +155,16 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     const s = await unseal<Session>(env, c[SESSION]);
     if (!s) return json({ error: "signed_out" }, 401);
     if (s.e <= Date.now() / 1000) return json({ error: "expired" }, 401);
-    const upstream = await fetch(API(env) + path + url.search, {
+    let upstream: Response;
+    try { upstream = await fetch(API(env) + path + url.search, {
       method: req.method,
       headers: { authorization: `Bearer ${s.a}`, accept: "application/json",
         ...(req.method === "POST" ? { "content-type": "application/json" } : {}) },
       body: req.method === "POST" ? await req.text() : undefined,
-    });
+    }); } catch { return json({ error: "hevy_unreachable" }, 502); }
     // Pass status through (429 has an empty body and no Retry-After; the UI backs off). Never cache user data.
     return new Response(upstream.body, { status: upstream.status,
-      headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" } });
+      headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
 
   if (env.ASSETS) return env.ASSETS.fetch(req);

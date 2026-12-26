@@ -33,6 +33,9 @@ test("routine payload uses the user's own template ids; missing lifts reported",
   assert.equal(body.routine.exercises[0].exercise_template_id, "demo-snatch");
   assert.equal(skipped.length, 0);
   assert.match(saveErrorMessage(403, { error: "routine-limit-exceeded" }), /up to 4 routines/);
+  // A 5xx can come after Hevy stored the routine: never claim that nothing changed (Review 23).
+  for (const c of [500, 502, 504]) { assert.match(saveErrorMessage(c, null), /could not confirm/); assert.doesNotMatch(saveErrorMessage(c, null), /Nothing was changed/); }
+  for (const c of [400, 401, 403, 429]) assert.match(saveErrorMessage(c, null), /Nothing was changed/);
 });
 
 test("groupSets collapses consecutive identical sets only", () => {

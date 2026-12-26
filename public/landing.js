@@ -6,7 +6,7 @@
     declined: "Hevy access was not granted, so nothing was read. You can still explore with the sample lifter.",
     state: "That sign in link expired. Press Connect Hevy to try again.",
     token: "Hevy did not accept the sign in. Please try again in a minute.",
-    disconnected: "Disconnected. The session cookie is deleted.",
+    disconnected: "Disconnected. The session cookie and this app's data in your browser are deleted.",
     unavailable: "Hevy did not answer just now. You are still connected; try again in a minute."
   };
   var k = new URLSearchParams(location.search).get("connect");

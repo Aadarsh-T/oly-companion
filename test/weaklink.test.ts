@@ -24,7 +24,7 @@ test("empty and thin histories", () => {
   const one = weakLinkModel([{ id: "1", title: "t", start_time: "2026-12-01T10:00:00Z",
     exercises: [{ index: 0, title: "Snatch", exercise_template_id: "x", sets: [{ index: 0, type: "normal", weight_kg: 70, reps: 1 }] }] }], END);
   assert.equal(one.thin, true);
-  assert.match(one.verdict, /Log a clean & jerk or a squat/);
+  assert.match(one.verdict, /Log a clean & jerk, or a clean and a back squat/);
   // old data only: outside the window
   const old = weakLinkModel(sampleWorkouts(new Date("2025-06-01T00:00:00Z")), END);
   assert.equal(old.thin, true);
@@ -37,6 +37,6 @@ test("a ratio just outside its range is called a close call, not a diagnosis", (
   const m = weakLinkModel([mk("a", "Snatch", 84), mk("b", "Clean and Jerk", 108), mk("c", "Back Squat", 148)] as any, END);
   assert.equal(m.limiter, "snatch");
   assert.match(m.verdict, /^Close call: snatch \/ clean & jerk is only 0\.2 points under/);
-  assert.match(m.verdict, /may be the limiter/);
+  assert.match(m.verdict, /may be one reason/);
   assert.ok(!/Strength is there/.test(m.verdict));
 });

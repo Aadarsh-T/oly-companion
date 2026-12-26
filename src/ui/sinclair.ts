@@ -1,21 +1,17 @@
-// Screen 3 (Sinclair). Table choice and a typed bodyweight live in a small first party cookie (oc_pref), never on the server.
+// Screen 3 (Sinclair). Table choice and a typed bodyweight live in local storage (oc_pref) and are never sent to a server.
 // Hevy bodyweights are read only when the user presses the button, kept in memory, and dropped on reload.
 import { sinclairModel, type BodyWeight } from "../core/sinclairModel.ts";
 import { toKg } from "../core/plates.ts";
 import { rollNumbers } from "./flow.ts";
 import { refocus } from "./focus.ts";
+import { getLocal, setLocal } from "./local.ts";
 import type { HevyWorkout } from "../core/types.ts";
 
 export interface Prefs { sex?: "men" | "women"; bw?: number } // bw in kg
 export function readPrefs(): Prefs {
-  try {
-    const raw = document.cookie.split("; ").find((c) => c.startsWith("oc_pref="));
-    return raw ? JSON.parse(decodeURIComponent(raw.slice(8))) : {};
-  } catch { return {}; }
+  try { return JSON.parse(getLocal("oc_pref") ?? "{}") ?? {}; } catch { return {}; }
 }
-export function writePrefs(p: Prefs) {
-  document.cookie = `oc_pref=${encodeURIComponent(JSON.stringify(p))}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
-}
+export function writePrefs(p: Prefs) { setLocal("oc_pref", JSON.stringify(p)); }
 
 interface Ctx { demo: boolean; kg: (n: number) => string; unit: "kg" | "lb"; esc: (s: string) => string;
   loadBodyweights: () => Promise<BodyWeight[]>;
@@ -91,17 +87,17 @@ export function mountSinclair(main: HTMLElement, banner: string, ws: HevyWorkout
       <div class="stack-8"><h1 class="heading-5">Sinclair</h1>
         <p class="caption-5">Sinclair is a score that lets lifters of different bodyweights compare totals. Total = best made snatch + best made clean &amp; jerk in each 4 week block; Sinclair = total x the IWF coefficient for your bodyweight.</p></div>
       <details class="more settings"${ready && !wasOpen ? "" : " open"}>${settingsSummary}
-      <form class="sform" onsubmit="return false">
+      <form class="sform">
         <fieldset class="stack-8"><legend class="caption-3">Coefficient table</legend>
           <label class="body-6"><input type="radio" name="sex" value="men"${sex === "men" ? " checked" : ""}> Men</label>
           <label class="body-6"><input type="radio" name="sex" value="women"${sex === "women" ? " checked" : ""}> Women</label>
         </fieldset>
         <div class="stack-8"><label class="caption-3" for="bw">Bodyweight (${ctx.unit})</label>
           <input id="bw" class="num body-6" inputmode="decimal" value="${bwVal}" ${ctx.demo ? "disabled" : ""} placeholder="${ctx.unit === "kg" ? "e.g. 80.6" : "e.g. 177.5"}">
-          ${ctx.demo ? `<p class="caption-5">Sample lifter bodyweight (synthetic).</p>` : `<p class="caption-5">Kept in a cookie in this browser only.</p>`}
+          ${ctx.demo ? `<p class="caption-5">Sample lifter bodyweight (synthetic).</p>` : `<p class="caption-5">Kept in this browser only. It is not sent to our server.</p>`}
         </div>
         ${ctx.demo ? "" : `<div class="stack-8 consent"><p class="caption-3">Or use your Hevy bodyweights</p>
-          <p class="caption-5">Reads your body measurements from Hevy (weight only is used), once, in this tab. Nothing is saved.</p>
+          <p class="caption-5">Reads your body measurements from Hevy (weight only is used), once. The weigh ins stay in this tab. Your highest Sinclair score and its total are kept in this browser until you disconnect.</p>
           <button id="usebw" class="btn button-sm" type="button"${measurements ? " disabled" : ""}>${measurements ? `Using ${measurements.length} Hevy weigh ins` : "Read my Hevy bodyweights"}</button>
           ${bwErr ? `<p class="caption-5 err" role="alert">${ctx.esc(bwErr)}</p>` : ""}</div>`}
       </form></details>
@@ -127,6 +123,7 @@ export function mountSinclair(main: HTMLElement, banner: string, ws: HevyWorkout
       <p class="caption-5">${ctx.demo ? "The sample bodyweight is used for every block. " : m!.blocks.some((b) => b.bwSource === "manual") ? "Where Hevy has no weigh in, the bodyweight you typed is used for every block. " : ""}Coefficients: IWF ${m!.table.cycle} cycle. Estimates, not official results. <a href="/sources/">Sources</a></p>`}
     </div>`;
     rollNumbers(main);
+    main.querySelector<HTMLFormElement>("form.sform")?.addEventListener("submit", (e) => e.preventDefault()); // no inline handler: the CSP forbids it
     main.querySelectorAll<HTMLInputElement>('input[name="sex"]').forEach((r) => (r.onchange = () => { prefs.sex = r.value as "men" | "women"; writePrefs(prefs); draw(`input[name="sex"][value="${r.value}"]`); }));
     const bw = main.querySelector<HTMLInputElement>("#bw");
     // QA 33: 'change' fires before Tab moves focus, so re-render on the next tick and keep focus where the user went.

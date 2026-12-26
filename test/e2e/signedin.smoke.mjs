@@ -6,6 +6,7 @@ import { sampleWorkouts } from "../../src/demo/sampleLifter.ts";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = new URL("../../public/", import.meta.url);
+const sec = Object.fromEntries([...readFileSync(new URL("_headers", root), "utf8").matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]])); // same headers as live
 const ws = sampleWorkouts(new Date());
 // One custom exercise with a name the rules do not know, in the newest workout (101.3 kg x 1 = 223.3 lb; demo loads are whole kilos so this value is unique).
 { const w0 = [...ws].sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time))[0];
@@ -37,7 +38,7 @@ await p.route("http://oc.test/**", async (route) => {
     return j({ page: n, page_count: pages, workouts: ws.slice((n - 1) * PS, n * PS) });
   }
   let path = u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname;
-  try { const body = readFileSync(new URL("." + path, root)); return route.fulfill({ status: 200, body, contentType: types[path.split(".").pop()] ?? "application/octet-stream" }); }
+  try { const body = readFileSync(new URL("." + path, root)); return route.fulfill({ status: 200, body, headers: { ...sec, "content-type": types[path.split(".").pop()] ?? "application/octet-stream" } }); }
   catch { return route.fulfill({ status: 404, body: "nf" }); }
 });
 await p.addInitScript(() => { window.__msgs = []; new MutationObserver(() => { const m = document.getElementById("loadmsg");
@@ -57,7 +58,7 @@ ok(saw429, "a 429 was served and retried");
 ok(await p.evaluate(() => window.__msgs.some((t) => /\d+ of \d+ pages/.test(t))), "first load shows a page-count progress line");
 ok((await p.textContent("#who")) === "lifter_lb", "username shown");
 ok(text.includes("180.8") && !/Best \(kg\)/.test(await p.innerHTML("main")), "weights shown in lb (snatch 82 kg = 180.8 lb)");
-ok(text.includes("snatch technique"), "verdict rendered");
+ok(text.includes("Technique is one likely reason"), "verdict rendered");
 ok(!text.includes("Sample lifter"), "no sample label on real data");
 const href = await p.getAttribute("td.ev-best a", "href");
 ok(href?.startsWith("https://hevy.com/workout/"), "best links to the Hevy workout");
@@ -65,18 +66,18 @@ ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "
 ok(await p.evaluate(() => !document.querySelector("table.ev").checkVisibility()), "lifts table collapsed by default");
 const firstReads = pageReads;
 await p.click('a.tab[href*="view=zones"]');
-await p.waitForSelector('h2[id^="z-"]', { timeout: 30000 });
+await p.waitForSelector('svg.zstacks', { timeout: 30000 });
 ok(await p.evaluate(() => !document.querySelector("dialog#welcome")?.open), "welcome not shown again on the next page");
 await p.click("#howit");
 ok(await p.evaluate(() => !!document.querySelector("dialog#welcome")?.open), "How it works reopens the welcome");
 await p.click('#welcome [data-wl="skip"]');
 ok(pageReads === firstReads && eventReads === 1, `tab switch reads only changes (${pageReads - firstReads} page reads, ${eventReads} events read)`);
 await p.goto("http://oc.test/app/");
-await p.waitForSelector('h2[id^="z-"]', { timeout: 30000 });
+await p.waitForSelector('svg.zstacks', { timeout: 30000 });
 ok(await p.evaluate(() => localStorage.getItem("oc_view") === "zones"), "last tab remembered: /app/ reopens Training load");
 ok(await p.evaluate(() => !!sessionStorage.getItem("oc_ws")), "history copy kept in session storage");
 ok((await p.textContent("main")).includes("Prilepin"), "zones tab renders on real data");
-ok(await p.evaluate(() => [...document.querySelectorAll(".zline")].length >= 1 && [...document.querySelectorAll(".zlift details:not([open]) .zgrid")].every((g) => !g.checkVisibility())), "Training load: one line per judged lift, zone grid collapsed unless too heavy");
+ok(await p.evaluate(() => [...document.querySelectorAll(".zstacks")].filter((g) => g.checkVisibility()).length === 1 && [...document.querySelectorAll(".zlift table")].every((g) => !g.checkVisibility())), "Training load opens with one picture; the tables wait behind a disclosure");
 ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "zones: no horizontal scroll at 390");
 ok((await p.getAttribute('a.tab.on', 'href'))?.includes("zones"), "current tab marked");
 await p.click('a.tab[href*="view=sinclair"]');
@@ -96,7 +97,7 @@ ok(await p.evaluate(() => document.querySelector("details.settings")?.open === t
 await p.check('input[value="men"]');
 ok(await p.evaluate(() => document.querySelector("details.settings")?.open === true), "sinclair: switching table keeps the panel open (QA 34)");
 await p.check('input[value="women"]');
-ok(await p.evaluate(() => document.cookie.includes("oc_pref")), "sinclair prefs kept in a browser cookie");
+ok(await p.evaluate(() => JSON.parse(localStorage.getItem("oc_pref")).bw > 80 && !document.cookie.includes("oc_")), "sinclair prefs kept in local storage, not in a cookie");
 ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "sinclair: no horizontal scroll at 390");
 ok(await p.evaluate(() => !!localStorage.getItem("oc_sinclair_high:lifter_lb:women")), "sinclair: first visit records the high (no sticker)");
 await p.evaluate(() => localStorage.setItem("oc_sinclair_high:lifter_lb:women", JSON.stringify({ s: 1, t: 1 })));
@@ -135,7 +136,7 @@ ok(await p.isVisible('select[data-map="CUSTOM1"]'), "unknown custom exercise off
 ok(!(await p.textContent("table.ev")).includes("223.3"), "unmapped custom exercise not counted");
 await p.selectOption('select[data-map="CUSTOM1"]', "snatch");
 await p.waitForFunction(() => document.querySelector("table.ev")?.textContent.includes("223.3"));
-ok(await p.evaluate(() => decodeURIComponent(document.cookie).includes('"CUSTOM1":"snatch"')), "mapping kept in a browser cookie");
+ok(await p.evaluate(() => localStorage.getItem("oc_map").includes('"CUSTOM1":"snatch"') && !document.cookie.includes("oc_")), "mapping kept in local storage, not in a cookie");
 await p.reload();
 await p.waitForSelector("table.ev", { timeout: 30000, state: "attached" });
 ok((await p.textContent("table.ev")).includes("223.3") && (await p.inputValue('select[data-map="CUSTOM1"]')) === "snatch", "mapping survives reload; mapped set counts as a snatch");
@@ -152,7 +153,7 @@ await p.waitForSelector("table.ev", { timeout: 30000, state: "attached" });
 ok(!(await p.$("#since")), "since-last-visit line gone after Dismiss + reload");
 await p.screenshot({ path: "/tmp/claude-0/map390.png", fullPage: true });
 await p.click('a.tab[href*="view=zones"]');
-await p.waitForSelector('h2[id^="z-"]');
+await p.waitForSelector('svg.zstacks');
 const dots2 = await p.$$eval("a.tab .tdot", (els) => els.map((e) => e.parentElement.getAttribute("href")));
 ok(!dots2.some((h) => h.includes("view=zones")) && dots2.length <= 1, `opening the tab clears its dot (${JSON.stringify(dots2)})`);
 await p.click("#disc");

@@ -32,14 +32,18 @@ export function collectSets(workouts: HevyWorkout[], custom: Record<string, Lift
 
 export interface Best { lift: LiftKey; weightKg: number; set: SetRef }
 
-/** Heaviest made set (reps >= 1) on or after `since`. Ties go to the earliest set (when it was first made). */
+/** Heaviest made set (reps >= 1) on or after `since`, whatever its reps: 75 x 2 proves at least 75, so it outranks a single at 60.
+ *  Equal weights: a single wins, then the earliest set (when it was first made). */
 export function bestOf(sets: SetRef[], since?: Date, until?: Date): SetRef | null {
   let best: SetRef | null = null;
   for (const s of sets) {
     const t = Date.parse(s.date);
     if (since && t < since.getTime()) continue;
     if (until && t > until.getTime()) continue;
-    if (!best || s.weightKg > best.weightKg || (s.weightKg === best.weightKg && t < Date.parse(best.date))) best = s;
+    if (!best || s.weightKg > best.weightKg) { best = s; continue; }
+    if (s.weightKg < best.weightKg) continue;
+    const one = s.reps === 1, bestOne = best.reps === 1;
+    if (one !== bestOne ? one : t < Date.parse(best.date)) best = s;
   }
   return best;
 }
@@ -49,7 +53,9 @@ export const WEEK_MS = 7 * 24 * 3600 * 1000;
 export function currentBests(all: Map<LiftKey, LiftSets>, now: Date, weeks = 12) {
   const since = new Date(now.getTime() - weeks * WEEK_MS);
   const res = new Map<LiftKey, { recent: SetRef | null; allTime: SetRef | null }>();
-  for (const [lift, b] of all) res.set(lift, { recent: bestOf(b.made, since, now), allTime: bestOf(b.made, undefined, now) });
+  for (const [lift, b] of all) {
+    res.set(lift, { recent: bestOf(b.made, since, now), allTime: bestOf(b.made, undefined, now) });
+  }
   return res;
 }
 

@@ -7,6 +7,7 @@ import { sampleWorkouts } from "../../src/demo/sampleLifter.ts";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = new URL("../../public/", import.meta.url);
+const sec = Object.fromEntries([...readFileSync(new URL("_headers", root), "utf8").matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]])); // same headers as live
 let ws = [];
 for (let k = 0; k < 13; k++) { const end = new Date(Date.now() - k * 16 * 7 * 864e5); const part = sampleWorkouts(end, 1000 + k);
   part.forEach((w) => { w.id = `${k}-${w.id}`; w.description = "x".repeat(200); w.exercises.forEach((e) => { e.notes = "cue ".repeat(30); e.superset_id = null;
@@ -32,10 +33,11 @@ await p.route("http://oc.test/**", async (route) => {
   if (u.pathname === "/auth/session") return j({ connected: true, username: "big" });
   if (u.pathname === "/api/v1/user/info") return j({ data: { username: "big", weight_unit: "kg" } });
   if (u.pathname === "/api/v1/body_measurements") return j({ page: 1, page_count: 1, body_measurements: [] });
+  if (u.pathname === "/api/v1/exercise_templates") return j({ page: 1, page_count: 1, exercise_templates: [] });
   if (u.pathname === "/api/v1/workouts/events") return j({ page: 1, page_count: 1, events: [] });
   if (u.pathname === "/api/v1/workouts") { await new Promise((r) => setTimeout(r, 250)); const n = Number(u.searchParams.get("page")); return j({ page: n, page_count: pages, workouts: ws.slice((n - 1) * PS, n * PS) }); }
   let path = u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname;
-  try { const body = readFileSync(new URL("." + path, root)); return route.fulfill({ status: 200, body, contentType: types[path.split(".").pop()] ?? "application/octet-stream" }); }
+  try { const body = readFileSync(new URL("." + path, root)); return route.fulfill({ status: 200, body, headers: { ...sec, "content-type": types[path.split(".").pop()] ?? "application/octet-stream" } }); }
   catch { return route.fulfill({ status: 404, body: "nf" }); }
 });
 const t0 = Date.now();

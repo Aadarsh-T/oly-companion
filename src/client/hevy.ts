@@ -36,6 +36,41 @@ export async function session(f: Fetch): Promise<{ connected: boolean; username?
   return call();
 }
 
+/** Access tokens last about an hour. On a 401, ask /auth/session once to refresh (same cross tab lock) and say if it is worth retrying. */
+const refreshed = async (f: Fetch) => (await session(f).catch(() => ({ connected: false }))).connected;
+async function withRefresh<T>(f: Fetch, call: () => Promise<T>): Promise<T> {
+  try { return await call(); }
+  catch (e) {
+    if (!(e instanceof HevyError) || (e.kind !== "expired" && e.kind !== "signed_out") || !(await refreshed(f))) throw e;
+    return call();
+  }
+}
+
+/** Create one routine. Only a 401 is retried (Hevy refused it, so nothing was created); any other answer is returned as is. */
+export async function saveRoutine(f: Fetch, body: unknown): Promise<Response> {
+  const post = () => f("/api/v1/routines", { method: "POST", credentials: "same-origin",
+    headers: { "content-type": "application/json", "x-oc": "1" }, body: JSON.stringify(body) });
+  const r = await post();
+  return r.status === 401 && (await refreshed(f)) ? post() : r;
+}
+
+/** True only when the server confirmed that the session cookie is deleted. */
+export async function disconnect(f: Fetch): Promise<boolean> {
+  try { return (await f("/auth/disconnect", { method: "POST", credentials: "same-origin", headers: { "x-oc": "1" } })).ok; } catch { return false; }
+}
+
+export interface ExerciseTemplate { id: string; title: string; is_custom?: boolean }
+/** Hevy's exercise list, read only when a planned lift is not in the user's own log. Kept in memory only. */
+export async function fetchTemplates(f: Fetch, opts: { baseMs?: number; tries?: number } = {}): Promise<ExerciseTemplate[]> {
+  const out: ExerciseTemplate[] = [];
+  for (let page = 1, count = 1; page <= count; page++) {
+    const d = await withRefresh(f, () => getJson<{ page_count: number; exercise_templates?: ExerciseTemplate[] }>(f, `/v1/exercise_templates?page=${page}&pageSize=100`, opts));
+    count = Math.min(d.page_count || 1, 30);
+    out.push(...(d.exercise_templates ?? []));
+  }
+  return out;
+}
+
 interface Page { page: number; page_count: number; workouts: HevyWorkout[] }
 const PAGE_SIZE = 10; // Hevy maximum
 
@@ -85,27 +120,35 @@ export async function fetchBodyweights(f: Fetch, opts: { baseMs?: number; maxPag
   const out: Array<{ date: string; kg: number }> = [];
   let page = 1, count = 1;
   do {
-    const d = await getJson<BodyPage>(f, `/v1/body_measurements?page=${page}&pageSize=${PAGE_SIZE}`, opts);
+    const d = await withRefresh(f, () => getJson<BodyPage>(f, `/v1/body_measurements?page=${page}&pageSize=${PAGE_SIZE}`, opts));
     count = Math.min(d.page_count || 1, opts.maxPages ?? 50);
     for (const m of d.body_measurements ?? []) if (m.weight_kg && m.weight_kg > 0) out.push({ date: m.date, kg: m.weight_kg });
   } while (++page <= count);
   return out;
 }
 
-/** Keep only the fields the maths reads, so a long history fits in sessionStorage. */
+/** Keep only the fields the maths reads. */
 export function slim(w: HevyWorkout): HevyWorkout {
   return {
     id: w.id, title: w.title, start_time: w.start_time,
     exercises: (w.exercises ?? []).map((e) => ({
       index: e.index, title: e.title, exercise_template_id: e.exercise_template_id,
-      sets: (e.sets ?? []).map((s) => ({ index: s.index, type: s.type, weight_kg: s.weight_kg, reps: s.reps, rpe: s.rpe ?? null })),
+      sets: (e.sets ?? []).map((s) => ({ index: s.index, type: s.type, weight_kg: s.weight_kg, reps: s.reps })),
     })),
   };
 }
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 export const CACHE_KEY = "oc_ws";
-interface Cache { v: 1; user: string; at: string; ws: HevyWorkout[] }
+type PackedSet = [number, string, number | null, number | null];
+type Packed = [string, string, string, Array<[number, string, string, PackedSet[]]>];
+interface Cache { v: 2; user: string; at: string; ws: Packed[] }
+/** Arrays instead of named fields: a 3,000 workout log went over the storage quota with the names repeated for every set. */
+export const pack = (ws: HevyWorkout[]): Packed[] => ws.map((w) => [w.id, w.title, w.start_time,
+  w.exercises.map((e) => [e.index, e.title, e.exercise_template_id, e.sets.map((s): PackedSet => [s.index, s.type, s.weight_kg, s.reps])])]);
+export const unpack = (p: Packed[]): HevyWorkout[] => p.map(([id, title, start_time, ex]) => ({ id, title, start_time,
+  exercises: ex.map(([index, title, exercise_template_id, sets]) => ({ index, title, exercise_template_id,
+    sets: sets.map(([index, type, weight_kg, reps]) => ({ index, type, weight_kg, reps })) })) }));
 
 /**
  * Whole history, but only once per browser tab: the screens are separate pages, so without this every tab click
@@ -118,11 +161,11 @@ export async function loadHistory(f: Fetch, store: Store | null, user: string, o
   const now = opts.now ?? (() => new Date());
   // 2 minutes of overlap so a workout saved while we were reading is not missed (events are upserts, so overlap is harmless).
   const stamp = new Date(now().getTime() - 120_000).toISOString();
-  let cache: Cache | null = null;
+  let cache: { at: string; ws: HevyWorkout[] } | null = null;
   try {
     const raw = store?.getItem(CACHE_KEY);
     const c = raw ? JSON.parse(raw) : null;
-    if (c && c.v === 1 && c.user === user && typeof c.at === "string" && Array.isArray(c.ws)) cache = c;
+    if (c && c.v === 2 && c.user === user && typeof c.at === "string" && Array.isArray(c.ws)) cache = { at: c.at, ws: unpack(c.ws) };
   } catch { cache = null; }
   let ws: HevyWorkout[] | null = null;
   if (cache) {
@@ -130,7 +173,7 @@ export async function loadHistory(f: Fetch, store: Store | null, user: string, o
     catch (e) { if (e instanceof HevyError && e.kind !== "http") throw e; ws = null; }
   }
   if (!ws) ws = (await fetchAllWorkouts(f, onProgress, opts)).map(slim);
-  try { store?.setItem(CACHE_KEY, JSON.stringify({ v: 1, user, at: stamp, ws } satisfies Cache)); }
+  try { store?.setItem(CACHE_KEY, JSON.stringify({ v: 2, user, at: stamp, ws: pack(ws) } satisfies Cache)); }
   catch { try { store?.removeItem(CACHE_KEY); } catch { /* storage blocked */ } }
   return ws;
 }

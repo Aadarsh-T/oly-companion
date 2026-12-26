@@ -160,7 +160,9 @@ test("ratios and weak link", () => {
   assert.equal(x.cj_fs.status, "high");
   assert.equal(x.cj_bs.status, "high");
   assert.equal(x.cl_bs.status, "missing");
-  assert.equal(weakLink(Object.values(x) as any)!.limiter, "backSquat"); // 85.7% vs 76.3% is the bigger gap
+  assert.equal(weakLink(Object.values(x) as any), null); // Takano's averages are context, not ceilings (review 2026-12-26, H3)
+  x = by([["snatch", 97], ["cleanJerk", 120], ["clean", 124], ["backSquat", 140]]);
+  assert.equal(weakLink(Object.values(x) as any)!.limiter, "backSquat"); // clean / back squat 88.6% vs Everett's 80%
   // Balanced: nothing to flag
   x = by([["snatch", 87], ["cleanJerk", 108]]);
   assert.equal(weakLink(Object.values(x) as any), null);
@@ -180,7 +182,7 @@ test("weak link summary text", async () => {
   assert.ok(t.includes(m.verdict));
   assert.match(t, /\nSnatch \d+ \(\d{4}-\d\d-\d\d/);
   assert.match(t, /Snatch \/ clean & jerk \d+\.\d% \(range 78\.0%-83\.0%, (below|in range|above)\)/);
-  assert.match(t, /Clean & jerk \/ front squat [\d.]+% est\. \(range up to 95\.2%, squat not limiting\)/); // FS logged as triples only
+  assert.match(t, /Clean & jerk \/ front squat [\d.]+% est\. \(range up to 95\.2%, squat at or above the elite average\)/); // FS logged as triples only
   assert.match(t, /Clean & jerk \/ back squat [\d.]+% \(range/);                                // BS has a real single
   assert.match(t, /est\. = squat 1 rep max estimated from a set of 2 to 5 reps \(Epley\)/);
   assert.ok(!/undefined|NaN|null/.test(t));
