@@ -17,6 +17,7 @@ import { collectSets } from "../core/bests.ts";
 import { parseMap, setMapping, mappableExercises, applyMap } from "../core/custom.ts";
 import type { HevyWorkout, SetRef } from "../core/types.ts";
 import { snapshot, parseSnapshot, sinceText } from "../core/since.ts";
+import { canTypeBests } from "../core/typed.ts";
 import { tabPrints, parsePrints, tabDot } from "../core/tabdot.ts";
 
 // Custom exercise map (template id -> lift): local storage oc_map, this browser only.
@@ -226,7 +227,7 @@ function render(m: WeakLinkModel, ws: HevyWorkout[], demo: boolean) {
         ${boardBars(m)}
       </div>
     </section>
-    ${m.thin && !demo ? `<div class="stack-12 thinbox"><p class="body-6">Empty bar. Log a snatch or a clean &amp; jerk in Hevy and we'll load it. Or see every screen with sixteen weeks of synthetic training.</p>
+    ${m.thin && !demo ? `<div class="stack-12 thinbox"><p class="body-6">Empty bar. Log a snatch or a clean &amp; jerk in Hevy and we'll load it. ${canTypeBests(ws) ? `To build a session now, <a href="${q("view=session")}">type your bests on Next session</a>. ` : ""}Or see every screen with sixteen weeks of synthetic training.</p>
       <div class="btnrow"><a class="btn button-sm btn-primary" href="/app/?demo=1">Try the sample lifter</a></div>
       <details class="more"><summary class="caption-4">What to log in Hevy</summary><ul class="caption-5 totals">
         <li>Hevy's built-in Snatch, Clean and Jerk, Clean, Jerk, Power Snatch or Power Clean.</li>
@@ -307,11 +308,12 @@ function guestNote(mine: HevyWorkout[]): string {
   const weak = !["zones", "sinclair", "session"].includes(params.get("view") ?? store.get("oc_view") ?? "weak");
   const c = weak ? cleanFromSquat(mine, new Date()) : null;
   const r = (n: number) => String(Math.round(fromKg(n, unit)));
-  return `<section class="stack-8 guest" aria-label="About this page"><p class="body-5"><b>${mine.length ? "Your Hevy log has no Olympic lifts yet" : "Your Hevy log is empty"}, so this is the sample lifter (synthetic data, not yours).</b>${weak ? " Log a snatch or a clean &amp; jerk in Hevy and these screens fill with your own numbers." : ""}</p>
+  return `<section class="stack-8 guest" aria-label="About this page"><p class="body-5"><b>${mine.length ? "Your Hevy log has no Olympic lifts yet" : "Your Hevy log is empty"}, so this is the sample lifter (synthetic data, not yours).</b>${weak ? ` Log a snatch or a clean &amp; jerk in Hevy and these screens fill with your own numbers. To build a session now, <a href="${q("view=session")}">type your bests on Next session</a>.` : ""}</p>
     ${c ? `<p class="body-5" id="squatline">From your own log: a back squat of ${c.estimated ? "about " : ""}${r(c.squatKg)} ${unit}${c.estimated ? " (estimated 1 rep max)" : ""} usually goes with a clean of about ${r(c.loKg)} to ${r(c.hiKg)} ${unit} in trained lifters. That is a loose estimate, not a weight to try on day one. <a href="/sources/">Source</a></p>` : ""}
     ${mine.length && weak ? `<p class="caption-5"><a href="${q("view=weak&own=1")}">See my own log instead</a>, for example if your lifts have their own names.</p>` : ""}</section>`;
 }
-function show(ws: HevyWorkout[], demo: boolean, banner = "") {
+/** `own` = the lifter's own log when `ws` is the sample shown in its place. */
+function show(ws: HevyWorkout[], demo: boolean, banner = "", own?: HevyWorkout[]) {
   // Returning users (UX.md): last tab and windows are remembered in localStorage (oc_ prefix); a URL value wins.
   const v = params.get("view") ?? store.get("oc_view");
   const view = v === "zones" || v === "sinclair" || v === "session" ? v : "weak";
@@ -322,7 +324,7 @@ function show(ws: HevyWorkout[], demo: boolean, banner = "") {
   if (demo && !guest && !document.getElementById("demobar")) document.querySelector(".tabs-bar")?.insertAdjacentHTML("afterend",
     `<div id="demobar" class="demobar" role="region" aria-label="Sample data"><div class="demobar-in"><span class="caption-4">${SAMPLE_LABEL} · not your data</span><a class="caption-4" href="/auth/start">Use my Hevy data</a></div></div>`);
   if (view === "session") {
-    mountSession(main, banner, ws, { demo, connected: guest, unit, esc });
+    mountSession(main, banner, ws, { demo, own: guest ? own : undefined, unit, esc });
     document.title = "Next session · Oly Companion for Hevy";
   } else if (view === "sinclair") {
     mountSinclair(main, banner, ws, { demo, kg, unit, esc, loadBodyweights: () => fetchBodyweights(fetch.bind(window)), award: demo || !username ? undefined : sinclairAward() });
@@ -399,7 +401,7 @@ async function boot() {
     rawWs = ws;
     const mine = applyMap(ws, readMap());
     // No Olympic lifts anywhere in the log: show the sample screens in place, labelled, instead of four near empty tabs.
-    if (noOly(mine) && !params.has("own")) { guest = true; return show(sampleWorkouts(new Date()), true, guestNote(mine)); }
+    if (noOly(mine) && !params.has("own")) { guest = true; return show(sampleWorkouts(new Date()), true, guestNote(mine), mine); }
     if (!ws.length) return empty("Your Hevy log has no workouts yet.");
     show(mine, false);
   } catch (e) {
@@ -411,7 +413,7 @@ async function boot() {
 const CARDS = [
   ["Find the lift holding your total back", "Oly Companion compares your snatch, clean & jerk and squats from your Hevy log with published coaching ratios, and says which lift is behind."],
   ["Nothing changes in Hevy unless you save", "It reads your workouts to find your bests. It writes to Hevy only when you press Save to Hevy. Nothing is stored on our server and no AI model sees your data."],
-  ["Start with Weak link", "Weak link gives the verdict. Training load, Sinclair and Next session go deeper when you want them. When you beat a best in Hevy, a plate sticker appears."],
+  ["Start with Weak link", "Weak link gives the verdict. Training load, Sinclair and Next session go deeper when you want them. No snatch or clean & jerk in your log yet? Type your bests on Next session. When you beat a best in Hevy, a plate sticker appears."],
 ] as const;
 function welcome(opener?: HTMLElement) {
   let dlg = document.getElementById("welcome") as HTMLDialogElement | null;

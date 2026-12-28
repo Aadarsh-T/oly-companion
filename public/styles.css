@@ -130,8 +130,10 @@ blockquote { margin-left: 0; margin-right: 0; margin-bottom: 0; padding: 0 0 0 1
 .sform { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; }
 fieldset { border: 0; padding: 0; margin: 0; }
 fieldset label { display: block; }
-input#bw { width: 100%; max-width: 160px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 2px; background: var(--page); color: var(--ink); }
+input#bw, .tform input { width: 100%; max-width: 160px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 2px; background: var(--page); color: var(--ink); }
 .err { color: var(--accent-text); }
+.tform label { display: block; }
+.tform-end { grid-column: 1 / -1; }
 .chart { margin-left: 0; margin-right: 0; margin-bottom: 0; }
 .chart svg { display: block; width: 100%; height: auto; }
 .chart .grid { stroke: var(--rule); stroke-width: 1; }

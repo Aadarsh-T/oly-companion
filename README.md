@@ -11,7 +11,7 @@ Contributors: read BRAND.md before designing anything.
    line verdict, heavy singles with misses struck through, make rate. Custom exercise names can be mapped to a lift once.
 2. Intensity zones - lifts per % zone of the current best over 4 or 8 weeks next to Prilepin's table.
 3. Sinclair - total and Sinclair per 4 week block (IWF table; bodyweight typed or read from Hevy on a button press).
-4. Next session - three classic session shapes filled from your bests, rounded to real plates (kg/lb, 20/15 kg bar);
+4. Next session - three classic session shapes filled from your bests (or, with no snatch or clean & jerk logged, from bests you type), rounded to real plates (kg/lb, 20/15 kg bar);
    "Save to Hevy" creates one routine. Free-plan routine cap explained.
 Sample data mode (`/app/?demo=1`): a deterministic synthetic lifter, always labelled.
 

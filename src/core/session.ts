@@ -84,14 +84,14 @@ export function templateIdsFromCatalog(list: Array<{ id: string; title: string; 
   return Object.fromEntries(Object.entries(best).map(([k, t]) => [k, t!.id]));
 }
 
-export function routinePayload(plan: Plan, ids: Partial<Record<LiftKey, string>>, title?: string) {
+export function routinePayload(plan: Plan, ids: Partial<Record<LiftKey, string>>, title?: string,
+  notes = "Loads from your current bests, rounded to plates.") {
   const exercises = plan.items.filter((i) => ids[i.lift]).map((i) => ({
     exercise_template_id: ids[i.lift]!, superset_id: null, rest_seconds: i.rest,
     sets: i.sets.map((s) => ({ type: "normal", weight_kg: s.kg, reps: s.reps })),
   }));
   const skipped = plan.items.filter((i) => !ids[i.lift]).map((i) => i.lift);
-  const pcts = "Loads from your current bests, rounded to plates.";
-  return { body: { routine: { title: title ?? plan.template.name, folder_id: null, notes: pcts, exercises } }, skipped };
+  return { body: { routine: { title: title ?? plan.template.name, folder_id: null, notes, exercises } }, skipped };
 }
 
 /** Hevy answers 403 {error:"routine-limit-exceeded"} when a free account already has 4 routines. */

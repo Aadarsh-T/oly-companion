@@ -30,6 +30,7 @@ await p.route("http://oc.test/**", async (route) => {
     return posts++ === 0 ? j({ error: "routine-limit-exceeded" }, 403) : j({ routine: [{ id: "r1" }] }, 201);
   }
   if (u.pathname === "/api/v1/body_measurements") return j({ page: 1, page_count: 1, body_measurements: [{ date: new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), weight_kg: 79.4 }] });
+  if (u.pathname === "/api/v1/exercise_templates") return j({ page: 1, page_count: 1, exercise_templates: ["Snatch", "Snatch Pull", "Clean and Jerk", "Split Jerk", "Clean Pull", "Front Squat", "Squat (Barbell)"].map((title) => ({ id: "tpl-" + title, title, is_custom: false })) });
   if (u.pathname === "/api/v1/workouts/events") { eventReads++; return j({ page: 1, page_count: 1, events: [] }); }
   if (u.pathname === "/api/v1/workouts") {
     pageReads++;
