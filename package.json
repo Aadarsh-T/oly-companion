@@ -7,7 +7,7 @@
   "scripts": {
     "test": "node --test test/*.test.ts",
     "build": "esbuild src/ui/app.ts --bundle --format=esm --minify --target=es2022 --outfile=public/app/app.js",
-    "smoke": "npm run build && node test/e2e/signedin.smoke.mjs && node test/e2e/thin.smoke.mjs && node test/e2e/long.smoke.mjs && node test/e2e/recover.smoke.mjs && node test/e2e/private.smoke.mjs && node test/e2e/back.smoke.mjs"
+    "smoke": "npm run build && node test/e2e/signedin.smoke.mjs && node test/e2e/thin.smoke.mjs && node test/e2e/long.smoke.mjs && node test/e2e/recover.smoke.mjs && node test/e2e/private.smoke.mjs && node test/e2e/back.smoke.mjs && node test/e2e/card.smoke.mjs"
   },
   "engines": {
     "node": ">=22.18"

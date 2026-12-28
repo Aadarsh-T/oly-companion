@@ -1,5 +1,5 @@
 // Screen 1 (weak link) + demo mode. Vanilla DOM; all numbers come from core models.
-import { weakLinkModel, noOly, cleanFromSquat, summaryText, cleanOverCjShort, type WeakLinkModel } from "../core/weaklink.ts";
+import { headlineFor, weakLinkModel, noOly, cleanFromSquat, summaryText, cleanOverCjShort, type WeakLinkModel } from "../core/weaklink.ts";
 import { sampleWorkouts, SAMPLE_LABEL } from "../demo/sampleLifter.ts";
 import { loadHistory, fetchBodyweights, session, getJson, HevyError, disconnect } from "../client/hevy.ts";
 import { fromKg } from "../core/plates.ts";
@@ -63,17 +63,6 @@ function setLink(s: SetRef, demo: boolean) {
 
 // "Since your last visit": signed in, 12 week window only (other windows change the verdict on purpose).
 // REDESIGN s4.1: the verdict as a huge headline naming the lift.
-function headlineFor(m: WeakLinkModel): string {
-  if (m.thin) return m.bests.some((b) => (b.lift === "snatch" || b.lift === "cleanJerk") && b.recent) ? "Not enough lifts yet" : "Empty bar";
-  switch (m.limiter) {
-    case "snatch": return "Your snatch";
-    case "cleanJerk": return "Your clean & jerk";
-    case "clean": return "Your clean";
-    case "jerk": return "Your jerk";
-    case "backSquat": case "frontSquat": return "Squat strength";
-    default: return "Nothing lagging";
-  }
-}
 // Competition collars weigh 2.5 kg each; most gyms use light clips, so they are counted only when the lifter says so (Next session, bar settings).
 const collarPref = (): boolean => { try { return localStorage.getItem("oc_collars") === "1"; } catch { return false; } };
 const barPref = (): 20 | 15 => { try { return localStorage.getItem("oc_bar") === "15" ? 15 : 20; } catch { return 20; } };

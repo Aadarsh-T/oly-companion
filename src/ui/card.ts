@@ -9,6 +9,7 @@ const C = { base: "#111214", panel: "#1B1D21", strip: "#0B0C0E", line: "#2A2D33"
   red: "#E0312B", redText: "#FF6B5E", sleeve: "#4A4E56" };
 const DISPLAY = "'Big Shoulders Display', 'Arial Narrow', sans-serif", UI = "'Bricolage Grotesque', system-ui, sans-serif";
 const LO = 0.5, HI = 1.0;
+const BAR = 225; // height of one loaded bar row
 
 export interface CardFmt { w: (kg: number) => string; unit: string; day: (iso: string) => string; isLimiter: (i: number) => boolean; sample?: boolean;
   headline?: string; lifter?: string; bar?: 20 | 15; collars?: boolean;
@@ -50,15 +51,28 @@ export async function drawCard(m: WeakLinkModel, f: CardFmt): Promise<HTMLCanvas
     ctx.fillStyle = C.chalk; ctx.fillText(v, sx, by + 46); sx += ctx.measureText(v).width + 40;
   }
   const IX = bx + 48, IW = bw - 96;
+  const lifts = (["snatch", "cleanJerk"] as const).map((k) => m.bests.find((b) => b.lift === k && b.recent)).filter(Boolean);
+  const li = m.ratios.findIndex((_, i) => f.isLimiter(i));
+  const ri = li >= 0 ? li : m.ratios.findIndex((r) => r.value !== null);
   let y = by + 72 + 150;
-  ctx.fillStyle = C.chalk; ctx.font = `800 140px ${DISPLAY}`;
-  for (const l of wrap(ctx, (f.headline || "Weak link").toUpperCase(), IW).slice(0, 2)) { ctx.fillText(l, IX, y); y += 128; }
+  // With a ratio to show, the headline is one line (smaller if needed, and clear of the sticker): the ratio is the evidence and must fit.
+  const head = (f.headline || "Weak link").toUpperCase(), headMax = f.sticker ? IW - 148 : IW;
+  let hs = 140;
+  const headFont = () => (ctx.font = `800 ${hs}px ${DISPLAY}`);
+  headFont();
+  if (ri >= 0) while (hs > 80 && ctx.measureText(head).width > headMax) { hs -= 4; headFont(); }
+  ctx.fillStyle = C.chalk;
+  for (const l of wrap(ctx, head, headMax).slice(0, 2)) { ctx.fillText(l, IX, y); y += 128; }
   y -= 70;
-  ctx.font = `400 36px ${UI}`; ctx.fillStyle = C.soft;
-  for (const l of wrap(ctx, m.verdict || "Not enough lifts logged for a verdict yet.", IW).slice(0, 3)) { ctx.fillText(l, IX, y); y += 48; }
+  // The verdict is never cut: its type shrinks until every line fits above the bars (and the ratio).
+  const room = by + bh - (ri >= 0 ? 214 : 30) - 24 - BAR * lifts.length - y;
+  let vs = 36, lines: string[];
+  do { ctx.font = `400 ${vs}px ${UI}`; lines = wrap(ctx, m.verdict || "Not enough lifts logged for a verdict yet.", IW); }
+  while (lines.length * vs * 4 / 3 > room && (vs -= 1) >= 24);
+  ctx.fillStyle = C.soft;
+  for (const l of lines) { ctx.fillText(l, IX, y); y += Math.round(vs * 4 / 3); }
   y += 24;
   // two loaded bars, scoreboard numbers on the left
-  const lifts = (["snatch", "cleanJerk"] as const).map((k) => m.bests.find((b) => b.lift === k && b.recent)).filter(Boolean);
   for (const b of lifts) {
     const val = f.w(b!.recent!.weightKg);
     const img = await svgImage(barbell(Number(val), { unit: f.unit === "lb" ? "lb" : "kg", bar: f.bar ?? 20, collars: f.collars ?? false }), 600, 240);
@@ -68,13 +82,11 @@ export async function drawCard(m: WeakLinkModel, f: CardFmt): Promise<HTMLCanvas
     ctx.fillText(`${f.unit.toUpperCase()} · ${b!.lift === "snatch" ? "SNATCH" : "CLEAN & JERK"}`, IX + 250, y + 186);
     ctx.textAlign = "left";
     if (img) ctx.drawImage(img, IX + 290, y + 20, 600 * 0.97, 240 * 0.97);
-    y += 250;
+    y += BAR;
   }
   // the weak link ratio as one bar sleeve
-  const li = m.ratios.findIndex((_, i) => f.isLimiter(i));
-  const ri = li >= 0 ? li : m.ratios.findIndex((r) => r.value !== null);
   y += 60;
-  if (ri >= 0 && y < by + bh - 180) {
+  if (ri >= 0) {
     const r = m.ratios[ri], out = r.status === "low" || r.status === "high";
     const pos = (v: number) => IX + Math.max(0, Math.min(1, (v - LO) / (HI - LO))) * (IW - 200);
     ctx.font = `500 30px ${UI}`; ctx.fillStyle = C.chalk; ctx.fillText(r.def.label, IX, y + 10);

@@ -42,7 +42,7 @@ export function zonesHtml(ws: HevyWorkout[], now: Date, weeks: 4 | 8, opts: { de
     const drawn = JUDGED.includes(l.lift);
     const rows = l.cells.map((c) => `<tr><td class="body-6">${zoneLabel(c.zone)}</td><td class="r body-6 num">${c.medianReps === null ? "–" : fmt(c.medianReps)}</td>
       <td class="r body-6 num">${c.sessions}</td><td class="r body-6 num">${c.totalReps}</td>${drawn ? `<td class="r body-6 num">${c.range[0]} to ${c.range[1]}</td>` : ""}</tr>`).join("");
-    return `<section class="stack-8 zlift" aria-labelledby="z-${l.lift}"><h3 id="z-${l.lift}" class="title-3">${opts.esc(l.label)}</h3>
+    return `<section class="stack-8 zlift" aria-labelledby="z-${l.lift}"><h2 id="z-${l.lift}" class="title-3">${opts.esc(l.label)}</h2>
       <p class="caption-5">100% = ${opts.kg(l.bestKg)} ${opts.unit}, ${l.best.estFrom ? `estimated 1 rep max from ${opts.kg(l.best.estFrom.weightKg)} x ${l.best.estFrom.reps} (Epley)` : l.best.reps > 1 ? `your heaviest set (${l.best.reps} reps)` : "best"} in 12 weeks</p>
       <table class="zt"><thead><tr class="caption-3"><th>Zone</th><th class="r">Reps a session</th><th class="r">Sessions</th><th class="r">Reps</th>${drawn ? '<th class="r">Prilepin</th>' : ""}</tr></thead><tbody>${rows}</tbody></table></section>`;
   };

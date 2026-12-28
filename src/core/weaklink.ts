@@ -136,3 +136,16 @@ export function summaryText(m: WeakLinkModel, f: { w: (kg: number) => string; un
   lines.push("", "From my Hevy log via Oly Companion. Ranges are published coaching guidelines, not targets.");
   return lines.join("\n");
 }
+
+/** The board headline: two or three words that name the weak link. */
+export function headlineFor(m: WeakLinkModel): string {
+  if (m.thin) return m.bests.some((b) => (b.lift === "snatch" || b.lift === "cleanJerk") && b.recent) ? "Not enough lifts yet" : "Empty bar";
+  switch (m.limiter) {
+    case "snatch": return "Your snatch";
+    case "cleanJerk": return "Your clean & jerk";
+    case "clean": return "Your clean";
+    case "jerk": return "Your jerk";
+    case "backSquat": case "frontSquat": return "Squat strength";
+    default: return "Nothing lagging";
+  }
+}
